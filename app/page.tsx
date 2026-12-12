@@ -6,6 +6,9 @@ import { after } from "next/server";
 import { formatDay, formatTime } from "@/lib/dates";
 import { AREA_LABELS } from "@/lib/areas";
 import { loadInsights } from "@/lib/insights";
+import { loadDrinkDay, loadDrinkTypes } from "@/lib/drinks";
+import { DrinkPanel } from "@/components/drink-panel";
+import { londonToday } from "@/lib/dates";
 import { addTask, completeTask } from "./actions";
 import { toggleHabit } from "./habits/actions";
 import { toggleWorkout } from "./workouts/actions";
@@ -44,7 +47,7 @@ export default async function TodayPage() {
   // Calendar refresh (at most every 10 minutes) runs after the page is sent, so it never slows Today down.
   if (userId) after(() => syncCalendars(supabase, userId));
   const now = new Date();
-  const d = await loadInsights(supabase, now);
+  const [d, drinkTypes, drinks] = await Promise.all([loadInsights(supabase, now), loadDrinkTypes(supabase), loadDrinkDay(supabase, londonToday(now))]);
   const dayOfYear = Math.floor((Date.parse(`${d.today}T00:00:00Z`) - Date.parse(`${d.today.slice(0, 4)}-01-01T00:00:00Z`)) / 86_400_000);
   const next = d.nextMeeting;
   const mins = next ? minutesUntil(next.starts_at, now) : 0;
@@ -142,6 +145,19 @@ export default async function TodayPage() {
       </div>
 
       {/* PERFORMANCE */}
+      <Card>
+        <CardHeader>
+          <div>
+            <CardTitle className="flex items-center gap-2"><span aria-hidden>💧</span> Water and drinks</CardTitle>
+            <CardDescription>Tap what you just drank</CardDescription>
+          </div>
+          <CardAction><Button asChild variant="ghost" size="sm"><Link href="/drinks">History <ArrowRight /></Link></Button></CardAction>
+        </CardHeader>
+        <CardContent>
+          <DrinkPanel compact types={drinkTypes.filter((t) => !t.archived)} water={drinks.water} caffeine={drinks.caffeine} goal={drinks.goal} limit={drinks.limit} />
+        </CardContent>
+      </Card>
+
       <Card>
         <CardHeader>
           <div>

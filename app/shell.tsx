@@ -4,7 +4,7 @@ import Link, { useLinkStatus } from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import {
-  BookOpen, Briefcase, CheckSquare, Dumbbell, Flame, Home, LogOut, Settings, ShoppingCart, Target, Wallet,
+  BookOpen, Briefcase, CheckSquare, Dumbbell, Flame, GlassWater, Home, LogOut, Settings, ShoppingCart, Target, Wallet,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -13,6 +13,7 @@ const LINKS = [
   { href: "/tasks", label: "Tasks", icon: CheckSquare, color: "var(--c-work)" },
   { href: "/jobs", label: "Jobs", icon: Briefcase, color: "var(--c-jobs)" },
   { href: "/workouts", label: "Gym", icon: Dumbbell, color: "var(--c-health)" },
+  { href: "/drinks", label: "Drinks", icon: GlassWater, color: "#0ba5ec" },
   { href: "/habits", label: "Habits", icon: Flame, color: "var(--c-habits)" },
   { href: "/money", label: "Money", icon: Wallet, color: "var(--c-money)" },
   { href: "/shopping", label: "Shopping", icon: ShoppingCart, color: "var(--c-shopping)" },
@@ -20,7 +21,7 @@ const LINKS = [
   { href: "/learning", label: "Learning", icon: BookOpen, color: "var(--c-learning)" },
   { href: "/settings", label: "Settings", icon: Settings, color: "var(--muted-foreground)" },
 ];
-const PHONE = ["/", "/tasks", "/habits", "/workouts", "/money"];
+const PHONE = ["/", "/tasks", "/drinks", "/habits", "/workouts"];
 
 function active(path: string, href: string) {
   return href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`);
@@ -82,7 +83,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <span className="font-semibold">Life</span>
           </Link>
           <div className="flex items-center gap-1">
-            {LINKS.slice(6).map(({ href, label, icon: Icon }) => (
+            {LINKS.filter((l) => !PHONE.includes(l.href) && l.href !== "/jobs").map(({ href, label, icon: Icon }) => (
               <Link key={href} href={href} onClick={() => setTapped(href)} aria-label={label} className={cn("nav-item flex size-10 items-center justify-center rounded-lg", active(path, href) ? "bg-secondary text-secondary-foreground" : "text-muted-foreground")}>
                 <Icon className="size-5" />
                 <Pending />

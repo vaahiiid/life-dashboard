@@ -184,3 +184,18 @@ button.tick:active { animation: pop .3s ease; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Drinks glass */
+@keyframes wave { from { transform: translateX(0); } to { transform: translateX(70px); } }
+@keyframes bubble { 0% { transform: translateY(0); opacity: .7; } 100% { transform: translateY(-60px); opacity: 0; } }
+@keyframes toast { 0% { opacity: 0; transform: translateY(6px); } 15%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+.water-wave { animation: wave 2.6s linear infinite; }
+.water-wave.slow { animation-duration: 4s; animation-direction: reverse; }
+.bubble { animation: bubble 3s ease-in infinite; }
+.bubble.b2 { animation-delay: 1s; }
+.bubble.b3 { animation-delay: 2s; }
+.goal-pop { animation: pop .6s ease both; }
+.drink-btn:active { transform: scale(.94); }
+.drink-toast { animation: toast 2.4s ease both; }
+.week-bar { transform-origin: bottom; animation: grow-y .7s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes grow-y { from { transform: scaleY(0); } }
