@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { syncCalendars } from "@/lib/calendar";
 import { addDays, formatDay, formatTime, londonToday } from "@/lib/dates";
@@ -19,7 +20,7 @@ export default async function TodayPage() {
   const dayStart = new Date(`${today}T00:00:00Z`);
   dayStart.setUTCHours(dayStart.getUTCHours() - 2); // covers BST; filtered precisely below
 
-  const [meetings, tasks, workouts, jobs, bills] = await Promise.all([
+  const [meetings, tasks, workouts, jobs, bills, learning] = await Promise.all([
     supabase
       .from("meetings")
       .select("id,title,starts_at,join_link")
@@ -48,6 +49,11 @@ export default async function TodayPage() {
       .eq("paid", false)
       .lte("due_date", soon)
       .order("due_date"),
+    supabase
+      .from("learning_items")
+      .select("id,title,progress_pct")
+      .eq("done", false)
+      .eq("next_session", today),
   ]);
 
   // Same event can arrive from two connected calendars (e.g. an invite you also accepted): show it once.
@@ -156,8 +162,26 @@ export default async function TodayPage() {
         )}
       </section>
 
+      {(learning.data ?? []).length > 0 && (
+        <section className="card">
+          <h2>
+            <Link href="/learning">Learning today</Link>
+          </h2>
+          <ul className="items">
+            {learning.data!.map((l) => (
+              <li key={l.id}>
+                <Link href={`/learning/${l.id}`} className="grow">{l.title}</Link>
+                <span className="meta">{l.progress_pct}%</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section className="card">
-        <h2>Bills due, next 3 days</h2>
+        <h2>
+          <Link href="/money">Bills due, next 3 days</Link>
+        </h2>
         {(bills.data ?? []).length === 0 ? (
           <p className="empty">None.</p>
         ) : (
@@ -166,7 +190,7 @@ export default async function TodayPage() {
               <li key={b.id}>
                 <span className="grow">{b.name}</span>
                 <span>£{Number(b.amount_gbp).toFixed(2)}</span>
-                <span className="time">{b.due_date}</span>
+                <span className="time">{b.due_date && b.due_date < today ? "overdue" : b.due_date}</span>
               </li>
             ))}
           </ul>

@@ -44,7 +44,7 @@ button.tick { background: none; border: 1px solid var(--line); color: var(--mute
 form.row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 form.row input[name=title] { flex: 1 1 200px; }
 a { color: var(--accent); }
-nav.nav { display: flex; gap: 16px; align-items: center; margin: 4px 0 8px; }
+nav.nav { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 4px 0 8px; }
 nav.nav a { color: var(--muted); text-decoration: none; font-weight: 600; }
 nav.nav a.active { color: var(--text); border-bottom: 2px solid var(--accent); }
 .filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
@@ -58,3 +58,6 @@ textarea { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px sol
 button.danger { background: none; border-color: #dc2626; color: #dc2626; }
 .row-between { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 a.title { color: var(--text); text-decoration: none; }
+
+button.chip { background: none; cursor: pointer; font: inherit; font-size: .85rem; }
+button.chip.on { background: var(--accent); color: #fff; }

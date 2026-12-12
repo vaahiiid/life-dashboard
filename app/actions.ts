@@ -49,6 +49,7 @@ export async function updateTask(formData: FormData) {
       due_date: str(formData, "due_date") || null,
       remind_at: londonLocalToIso(str(formData, "remind_at")),
       notes: str(formData, "notes") || null,
+      goal_id: /^[0-9a-f-]{36}$/i.test(str(formData, "goal_id")) ? str(formData, "goal_id") : null,
     })
     .eq("id", id);
   refresh();

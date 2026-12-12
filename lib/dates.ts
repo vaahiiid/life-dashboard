@@ -71,3 +71,16 @@ export function formatShortDate(isoDate: string): string {
     month: "short",
   }).format(new Date(`${isoDate}T12:00:00Z`));
 }
+
+/** Same day next month (or next year), clamped to the month's last day. */
+export function addMonths(isoDate: string, months: number): string {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  const target = new Date(Date.UTC(y, m - 1 + months, 1));
+  const last = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(d, last));
+  return target.toISOString().slice(0, 10);
+}
+
+export function gbp(n: number | string | null | undefined): string {
+  return new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" }).format(Number(n ?? 0));
+}

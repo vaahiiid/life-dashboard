@@ -11,11 +11,10 @@ export const dynamic = "force-dynamic";
 export default async function EditTaskPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await createClient();
-  const { data: t } = await supabase
-    .from("tasks")
-    .select("id,title,area,priority,status,due_date,remind_at,notes")
-    .eq("id", id)
-    .maybeSingle();
+  const [{ data: t }, { data: goals }] = await Promise.all([
+    supabase.from("tasks").select("id,title,area,priority,status,due_date,remind_at,notes,goal_id").eq("id", id).maybeSingle(),
+    supabase.from("goals").select("id,title").is("done_at", null).order("created_at"),
+  ]);
   if (!t) notFound();
 
   return (
@@ -68,6 +67,15 @@ export default async function EditTaskPage({ params }: { params: Promise<{ id: s
           <label>
             Notes
             <textarea name="notes" defaultValue={t.notes ?? ""} />
+          </label>
+          <label>
+            Goal (optional)
+            <select name="goal_id" defaultValue={t.goal_id ?? ""}>
+              <option value="">None</option>
+              {(goals ?? []).map((g) => (
+                <option key={g.id} value={g.id}>{g.title}</option>
+              ))}
+            </select>
           </label>
           <div className="row-between">
             <Link href="/tasks">Cancel</Link>

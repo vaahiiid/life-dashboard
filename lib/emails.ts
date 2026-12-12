@@ -63,12 +63,13 @@ export async function buildMorning(db: SupabaseClient, p: Profile, now: Date) {
   const dayStart = londonLocalToIso(`${today}T00:00`)!;
   const dayEnd = londonLocalToIso(`${addDays(today, 1)}T00:00`)!;
   const soon = addDays(today, 3);
-  const [meetings, tasks, workouts, jobs, bills] = await Promise.all([
+  const [meetings, tasks, workouts, jobs, bills, learning] = await Promise.all([
     db.from("meetings").select("title,starts_at,join_link").eq("user_id", p.id).gte("starts_at", dayStart).lt("starts_at", dayEnd).order("starts_at"),
     db.from("tasks").select("title,due_date,priority").eq("user_id", p.id).neq("status", "done").lte("due_date", today).order("due_date").order("priority"),
     db.from("workouts").select("kind,notes,duration_min").eq("user_id", p.id).eq("day", today),
     db.from("job_applications").select("company,role,next_step,next_step_at").eq("user_id", p.id).gte("next_step_at", dayStart).lt("next_step_at", londonLocalToIso(`${addDays(soon, 1)}T00:00`)!).order("next_step_at"),
     db.from("money_items").select("name,amount_gbp,due_date").eq("user_id", p.id).eq("kind", "bill").eq("paid", false).gte("due_date", today).lte("due_date", soon).order("due_date"),
+    db.from("learning_items").select("title,progress_pct").eq("user_id", p.id).eq("done", false).eq("next_session", today),
   ]);
 
   const seen = new Set<string>();
@@ -112,7 +113,8 @@ export async function buildMorning(db: SupabaseClient, p: Profile, now: Date) {
     section("Tasks due", taskItems) +
     section("Workout", workoutItems) +
     section("Job search, next 3 days", jobItems) +
-    section("Bills, next 3 days", billItems);
+    section("Bills, next 3 days", billItems) +
+    section("Learning today", (learning.data ?? []).map((l) => `${esc(l.title)} (${l.progress_pct}%)`));
 
   return { subject: `Good morning${name ? `, ${name}` : ""}: your ${formatDay(today)}`, html: layout(formatDay(today), body) };
 }

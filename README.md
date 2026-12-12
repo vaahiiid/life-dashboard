@@ -13,10 +13,11 @@ Stack: Next.js (screens) · Supabase, London region (database + login) · Vercel
 | 3 | Calendar feeds (secret iCal link, recurring events, Teams/Zoom/Meet join links) into Today; Job applications page; Settings | Done |
 | 4 | Gym page: my weekly plan (add, edit, remove), fill a week from it, edit any session, done ticks | Done |
 | 5 | Email: 5am good-morning digest and 9pm evening recap (times changeable) + reminders (meetings 15 min, job steps 1 h, task reminder time). The database scheduler (pg_cron, every 5 min) calls /api/cron with a one-time token. Needs SUPABASE_SERVICE_ROLE_KEY and RESEND_API_KEY in Vercel | Built |
+| Week 2 | Money (bills, income, spending, monthly totals, repeating items), Goals (by area, progress, linked tasks), Learning (courses, books, skills, progress, next session). All add/edit/remove | Done |
 
 ## Where it runs
 
-- Supabase project `life-dashboard` in the "Personal" organisation, London region. Schema 0001 to 0007 applied on 12 Dec 2026.
+- Supabase project `life-dashboard` in the "Personal" organisation, London region. Schema 0001 to 0008 applied on 12 Dec 2026.
 - Vercel project `life-dashboard` (Hobby), deployed from the `main` branch.
 
 ## One-time setup (about 30 minutes)
