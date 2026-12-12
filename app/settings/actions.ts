@@ -1,6 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { buildMorning, buildRecap, type Profile } from "@/lib/emails";
+import { sendEmail } from "@/lib/email";
 import { createClient } from "@/lib/supabase/server";
 import { syncCalendars } from "@/lib/calendar";
 
@@ -60,4 +63,25 @@ export async function saveEmailSettings(formData: FormData) {
     })
     .eq("id", user.id);
   revalidatePath("/settings");
+}
+
+/** Sends the signed-in user a preview of the morning email and the evening recap, right now. */
+export async function sendTestEmails() {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user?.email) return;
+  const { data: p } = await supabase
+    .from("profiles")
+    .select("id,email,display_name,digest_hour,digest_enabled,reminders_enabled,recap_enabled,recap_hour")
+    .eq("id", user.id)
+    .maybeSingle();
+  if (!p) return;
+  const now = new Date();
+  const profile = { ...p, email: user.email } as Profile;
+  for (const { subject, html } of [await buildMorning(supabase, profile, now), await buildRecap(supabase, profile, now)]) {
+    await sendEmail(user.email, `[Test] ${subject}`, html);
+  }
+  redirect("/settings?test=sent");
 }

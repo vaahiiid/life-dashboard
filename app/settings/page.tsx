@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { addFeed, removeFeed, saveEmailSettings, syncNow } from "./actions";
+import { addFeed, removeFeed, saveEmailSettings, sendTestEmails, syncNow } from "./actions";
 import { Nav } from "../nav";
 
 export const dynamic = "force-dynamic";
@@ -10,7 +10,8 @@ function ago(iso: string | null) {
   return min < 1 ? "just now" : min < 60 ? `${min} min ago` : `${Math.round(min / 60)} h ago`;
 }
 
-export default async function SettingsPage() {
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ test?: string }> }) {
+  const { test } = await searchParams;
   const supabase = await createClient();
   const { data: feeds } = await supabase
     .from("calendar_feeds")
@@ -67,6 +68,10 @@ export default async function SettingsPage() {
           </label>
           <p className="meta" style={{ whiteSpace: "normal" }}>Emails go to {profile?.email ?? "your sign-in email"}.</p>
           <button>Save</button>
+        </form>
+        <form action={sendTestEmails} style={{ marginTop: 10 }}>
+          <button className="link">Send me a test of the morning and evening emails now</button>
+          {test === "sent" && <span className="meta"> · Sent. Check your inbox (and spam).</span>}
         </form>
       </section>
 
