@@ -130,3 +130,13 @@
 
 /* A ticked tick shows a green filled circle. */
 button.tick:not(:empty) { background: var(--c-health); border-color: var(--c-health); color: #fff; }
+
+/* Each section gets its own colour (Gym green, Money blue, Habits pink …). */
+main[data-section="page"] > h1,
+main[data-section="page"] > .row-between > h1 { @apply flex items-center gap-3; }
+main[data-section="page"] > h1::before,
+main[data-section="page"] > .row-between > h1::before { content: ""; width: 6px; height: 1.6rem; border-radius: 9999px; background: var(--area); }
+main[data-section="page"] .card { border-top: 3px solid var(--area); }
+main[data-section="page"] .chip.on { background: var(--area); border-color: var(--area); }
+main[data-section="page"] button:not(.link):not(.tick):not(.chip):not(.danger):not([data-variant]) { background: var(--area); }
+main[data-section="page"] .card h2 { color: var(--area); }

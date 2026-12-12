@@ -79,7 +79,13 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-6xl px-4 pb-28 pt-5 md:px-8 md:pb-10 md:pt-8">{children}</main>
+        <main
+          data-section={path === "/" ? "today" : "page"}
+          className="mx-auto w-full max-w-6xl px-4 pb-28 pt-5 md:px-8 md:pb-10 md:pt-8"
+          style={{ ["--area" as string]: (LINKS.find((l) => l.href !== "/" && active(path, l.href))?.color ?? "var(--primary)") }}
+        >
+          {children}
+        </main>
 
         <nav className="fixed inset-x-0 bottom-0 z-20 flex border-t bg-card/95 backdrop-blur md:hidden" style={{ paddingBottom: "max(8px, env(safe-area-inset-bottom))" }}>
           {LINKS.filter((l) => PHONE.includes(l.href)).map(({ href, label, icon: Icon, color }) => {
