@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import { Shell } from "./shell";
 
 export const metadata: Metadata = {
   title: "Life",
@@ -29,7 +30,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en-GB">
       <body>
-        <main className="container">{children}</main>
+        <Shell>{children}</Shell>
       </body>
     </html>
   );

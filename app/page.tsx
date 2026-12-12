@@ -1,14 +1,40 @@
 import Link from "next/link";
-import { isoWeekday } from "@/lib/habits";
-import { toggleHabit } from "./habits/actions";
+import { ArrowRight, Bell, BookOpen, CalendarClock, CheckCircle2, Dumbbell, Flame, Plus, Sparkles, Trophy, Video } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { syncCalendars } from "@/lib/calendar";
-import { addDays, formatDay, formatTime, londonToday } from "@/lib/dates";
-import { addTask, completeTask } from "./actions";
-import { Nav } from "./nav";
+import { formatDay, formatTime } from "@/lib/dates";
 import { AREA_LABELS } from "@/lib/areas";
+import { loadInsights } from "@/lib/insights";
+import { addTask, completeTask } from "./actions";
+import { toggleHabit } from "./habits/actions";
+import { toggleWorkout } from "./workouts/actions";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Progress, ScoreRing } from "@/components/ui/progress";
 
 export const dynamic = "force-dynamic";
+
+const LINES = [
+  "Early start, clear head. Today is yours to shape.",
+  "One focused step at a time. Small wins add up.",
+  "Discipline is choosing what you want most over what you want now.",
+  "Progress, not perfection. Show up and keep moving.",
+  "Consistency beats intensity. Just be consistent today.",
+  "Do the hard thing first; the rest of the day gets easier.",
+  "Every rep, every task, every interview is a step forward.",
+];
+
+function greeting(now: Date) {
+  const h = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour: "2-digit", hourCycle: "h23" }).format(now));
+  return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+}
+
+function minutesUntil(iso: string, now: Date) {
+  return Math.round((new Date(iso).getTime() - now.getTime()) / 60000);
+}
+
+const TONE: Record<string, string> = { warn: "var(--c-jobs)", info: "var(--c-work)", good: "var(--c-health)" };
 
 export default async function TodayPage() {
   const supabase = await createClient();
@@ -16,221 +42,214 @@ export default async function TodayPage() {
     data: { user },
   } = await supabase.auth.getUser();
   if (user) await syncCalendars(supabase, user.id); // refreshes at most every 10 minutes
-  const today = londonToday();
-  const tomorrow = addDays(today, 1);
-  const soon = addDays(today, 3);
-  const dayStart = new Date(`${today}T00:00:00Z`);
-  dayStart.setUTCHours(dayStart.getUTCHours() - 2); // covers BST; filtered precisely below
-
-  const [meetings, tasks, workouts, jobs, bills, learning, habits, habitChecks] = await Promise.all([
-    supabase
-      .from("meetings")
-      .select("id,title,starts_at,join_link")
-      .gte("starts_at", dayStart.toISOString())
-      .lt("starts_at", `${tomorrow}T02:00:00Z`)
-      .order("starts_at"),
-    supabase
-      .from("tasks")
-      .select("id,title,area,due_date,priority")
-      .neq("status", "done")
-      .lte("due_date", today)
-      .order("priority")
-      .order("due_date"),
-    supabase.from("workouts").select("id,kind,done,notes").eq("day", today),
-    supabase
-      .from("job_applications")
-      .select("id,company,role,next_step,next_step_at")
-      .in("stage", ["applied", "interview", "offer"])
-      .not("next_step_at", "is", null)
-      .lte("next_step_at", `${soon}T23:59:59Z`)
-      .order("next_step_at"),
-    supabase
-      .from("money_items")
-      .select("id,name,amount_gbp,due_date")
-      .eq("kind", "bill")
-      .eq("paid", false)
-      .lte("due_date", soon)
-      .order("due_date"),
-    supabase
-      .from("learning_items")
-      .select("id,title,progress_pct")
-      .eq("done", false)
-      .eq("next_session", today),
-    supabase.from("habits").select("id,title,link,weekdays").eq("archived", false).order("created_at"),
-    supabase.from("habit_checks").select("habit_id").eq("day", today),
-  ]);
-  const wd = isoWeekday(today);
-  const todaysHabits = (habits.data ?? []).filter((h) => h.weekdays.includes(wd));
-  const habitDone = new Set((habitChecks.data ?? []).map((c) => c.habit_id));
-
-  // Same event can arrive from two connected calendars (e.g. an invite you also accepted): show it once.
-  const seen = new Set<string>();
-  const todaysMeetings = (meetings.data ?? []).filter((m) => {
-    if (londonToday(new Date(m.starts_at)) !== today) return false;
-    const key = `${m.title}|${m.starts_at}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+  const now = new Date();
+  const d = await loadInsights(supabase, now);
+  const dayOfYear = Math.floor((Date.parse(`${d.today}T00:00:00Z`) - Date.parse(`${d.today.slice(0, 4)}-01-01T00:00:00Z`)) / 86_400_000);
+  const next = d.nextMeeting;
+  const mins = next ? minutesUntil(next.starts_at, now) : 0;
 
   return (
-    <>
-      <Nav current="today" />
-      <h1>{formatDay(today)}</h1>
+    <div className="flex flex-col gap-5">
+      {/* MOTIVATION */}
+      <section className="relative overflow-hidden rounded-2xl p-6 text-white shadow-sm md:p-8" style={{ background: "linear-gradient(135deg, #465fff 0%, #7a5af8 60%, #ee46bc 100%)" }}>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="max-w-xl">
+            <p className="text-sm font-medium text-white/80">{formatDay(d.today)}</p>
+            <h1 className="mt-1 mb-2 text-3xl font-bold tracking-tight md:text-4xl">
+              {greeting(now)}
+              {d.name ? `, ${d.name}` : ""}
+            </h1>
+            <p className="text-white/90">{LINES[dayOfYear % LINES.length]}</p>
+            <p className="mt-3 inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-sm">
+              <Trophy className="size-4" /> {d.win}
+            </p>
+          </div>
+          <div className="flex items-center gap-3 rounded-xl bg-white/15 p-3 backdrop-blur">
+            <div className="text-white"><ScoreRing value={d.dayScore} size={76} color="#ffffff" label={`Today ${d.dayScore} percent done`} /></div>
+            <div>
+              <p className="text-xs uppercase tracking-wider text-white/75">Today</p>
+              <p className="text-lg font-semibold">{d.todayDone} of {d.todayItems} done</p>
+              {d.bestStreak > 0 && (
+                <p className="flex items-center gap-1 text-sm text-white/90"><Flame className="size-4" /> {d.bestStreak}-day streak</p>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
 
-      <section className="card">
-        <h2>Meetings</h2>
-        {todaysMeetings.length === 0 ? (
-          <p className="empty">No meetings today.</p>
-        ) : (
-          <ul className="items">
-            {todaysMeetings.map((m) => (
-              <li key={m.id}>
-                <span className="time">{formatTime(m.starts_at)}</span>
-                <span className="grow">{m.title}</span>
-                {m.join_link && (
-                  <a href={m.join_link} target="_blank" rel="noreferrer">
-                    Join
-                  </a>
+      {/* PROACTIVITY: next up + heads up */}
+      <div className="grid gap-5 lg:grid-cols-5">
+        <Card className="lg:col-span-3">
+          <CardHeader>
+            <div>
+              <CardTitle className="flex items-center gap-2"><CalendarClock className="size-5 text-primary" /> Next up</CardTitle>
+              <CardDescription>{d.todaysMeetings.length} meeting{d.todaysMeetings.length === 1 ? "" : "s"} today</CardDescription>
+            </div>
+            {next && (
+              <CardAction>
+                <Badge color={mins <= 30 ? "var(--c-jobs)" : "var(--c-work)"}>{mins <= 0 ? "Now" : mins < 60 ? `In ${mins} min` : `In ${Math.floor(mins / 60)} h ${mins % 60} min`}</Badge>
+              </CardAction>
+            )}
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            {next ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-l-4 border-primary bg-secondary/60 p-4">
+                <div className="min-w-0">
+                  <p className="text-lg font-semibold">{next.title}</p>
+                  <p className="text-sm text-muted-foreground">{formatTime(next.starts_at)}{next.ends_at ? ` to ${formatTime(next.ends_at)}` : ""}</p>
+                </div>
+                {next.join_link && (
+                  <Button asChild><a href={next.join_link} target="_blank" rel="noreferrer" className="text-primary-foreground"><Video /> Join</a></Button>
                 )}
-              </li>
+              </div>
+            ) : (
+              <p className="text-muted-foreground">No more meetings today.</p>
+            )}
+            {d.todaysMeetings.filter((m) => m.id !== next?.id && new Date(m.starts_at) > now).slice(0, 4).map((m) => (
+              <div key={m.id} className="flex items-center gap-3 text-sm">
+                <span className="w-12 tabular-nums text-muted-foreground">{formatTime(m.starts_at)}</span>
+                <span className="flex-1 truncate">{m.title}</span>
+                {m.join_link && <a href={m.join_link} target="_blank" rel="noreferrer" className="text-sm font-medium">Join</a>}
+              </div>
             ))}
-          </ul>
-        )}
-      </section>
+          </CardContent>
+        </Card>
 
-      <section className="card">
-        <h2>Tasks</h2>
-        {(tasks.data ?? []).length === 0 ? (
-          <p className="empty">Nothing due today.</p>
-        ) : (
-          <ul className="items">
-            {tasks.data!.map((t) => (
-              <li key={t.id}>
-                <form action={completeTask}>
-                  <input type="hidden" name="id" value={t.id} />
-                  <button className="tick" aria-label="Mark done">✓</button>
-                </form>
-                <span className="grow">{t.title}</span>
-                {t.due_date && t.due_date < today && <span className="overdue">overdue</span>}
-                <span className="time">{AREA_LABELS[t.area as keyof typeof AREA_LABELS]}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-        <form className="row" action={addTask}>
-          <input name="title" placeholder="Add a task" required />
-          <select name="area" defaultValue="personal">
-            {Object.entries(AREA_LABELS).map(([v, l]) => (
-              <option key={v} value={v}>
-                {l}
-              </option>
-            ))}
-          </select>
-          <input type="date" name="due_date" defaultValue={today} />
-          <button>Add</button>
-        </form>
-      </section>
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <div>
+              <CardTitle className="flex items-center gap-2"><Bell className="size-5" style={{ color: "var(--c-jobs)" }} /> Heads up</CardTitle>
+              <CardDescription>Things to sort before they slip</CardDescription>
+            </div>
+          </CardHeader>
+          <CardContent>
+            {d.nudges.length === 0 ? (
+              <p className="flex items-center gap-2 text-muted-foreground"><CheckCircle2 className="size-5" style={{ color: "var(--c-health)" }} /> All clear. Nice work.</p>
+            ) : (
+              <ul className="flex flex-col divide-y">
+                {d.nudges.slice(0, 5).map((n, i) => (
+                  <li key={i} className="flex items-center gap-3 py-2.5">
+                    <span className="size-2.5 flex-none rounded-full" style={{ background: TONE[n.tone] }} />
+                    <span className="flex-1 text-sm">{n.text}</span>
+                    <Button asChild variant="outline" size="sm"><Link href={n.href} target={n.href.startsWith("http") ? "_blank" : undefined}>{n.action}</Link></Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      </div>
 
-      <section className="card">
-        <h2>Workout · <a href="/workouts">plan</a></h2>
-        {(workouts.data ?? []).length === 0 ? (
-          <p className="empty">Rest day, or nothing planned.</p>
-        ) : (
-          <ul className="items">
-            {workouts.data!.map((w) => (
-              <li key={w.id}>
-                <span className="grow">
-                  {w.kind === "crossfit" ? "CrossFit" : w.kind === "gym" ? "Gym" : "Other"}
-                  {w.notes ? `: ${w.notes}` : ""}
-                </span>
-                <span className="time">{w.done ? "done" : "planned"}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      {/* PERFORMANCE */}
+      <Card>
+        <CardHeader>
+          <div>
+            <CardTitle className="flex items-center gap-2"><Sparkles className="size-5" style={{ color: "var(--c-learning)" }} /> This week</CardTitle>
+            <CardDescription>Your scores by area, from what you tick off</CardDescription>
+          </div>
+        </CardHeader>
+        <CardContent className="grid gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
+          {d.areas.map((a) => (
+            <Link key={a.key} href={a.href} className="group flex flex-col gap-2 text-foreground no-underline">
+              <div className="flex items-baseline justify-between">
+                <span className="text-sm font-medium group-hover:underline">{a.label}</span>
+                <span className="text-xl font-bold tabular-nums" style={{ color: a.color }}>{a.value}%</span>
+              </div>
+              <Progress value={a.value} color={a.color} />
+              <span className="text-xs text-muted-foreground">{a.detail}</span>
+            </Link>
+          ))}
+        </CardContent>
+      </Card>
 
-      <section className="card">
-        <h2>Job search, next 3 days</h2>
-        {(jobs.data ?? []).length === 0 ? (
-          <p className="empty">No steps due.</p>
-        ) : (
-          <ul className="items">
-            {jobs.data!.map((j) => (
-              <li key={j.id}>
-                <span className="grow">
-                  {j.company}, {j.role}: {j.next_step}
-                </span>
-                <span className="time">{formatTime(j.next_step_at!)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      {/* TODAY'S LIST */}
+      <div className="grid gap-5 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <div>
+              <CardTitle>Tasks for today</CardTitle>
+              <CardDescription>{d.dueToday.length} open{d.overdue.length ? `, ${d.overdue.length} overdue` : ""}</CardDescription>
+            </div>
+            <CardAction><Button asChild variant="ghost" size="sm"><Link href="/tasks">All tasks <ArrowRight /></Link></Button></CardAction>
+          </CardHeader>
+          <CardContent>
+            {d.dueToday.length === 0 ? (
+              <p className="text-muted-foreground">Nothing due today.</p>
+            ) : (
+              <ul className="items">
+                {d.dueToday.slice(0, 8).map((t) => (
+                  <li key={t.id}>
+                    <form action={completeTask}>
+                      <input type="hidden" name="id" value={t.id} />
+                      <button className="tick" aria-label="Mark done"></button>
+                    </form>
+                    <Link href={`/tasks/${t.id}`} className="title grow truncate">{t.title}</Link>
+                    {t.priority === 1 && <Badge color="var(--destructive)">High</Badge>}
+                    {t.due_date && t.due_date < d.today ? <Badge color="var(--c-jobs)">Overdue</Badge> : <span className="meta">{AREA_LABELS[t.area as keyof typeof AREA_LABELS]}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <form className="row" action={addTask}>
+              <input name="title" placeholder="Add a task for today" required />
+              <input type="hidden" name="area" value="personal" />
+              <input type="hidden" name="due_date" value={d.today} />
+              <Button type="submit" size="icon" aria-label="Add task"><Plus /></Button>
+            </form>
+          </CardContent>
+        </Card>
 
-      {todaysHabits.length > 0 && (
-        <section className="card">
-          <h2>
-            <Link href="/habits">Habits today</Link>
-          </h2>
-          <ul className="items">
-            {todaysHabits.map((h) => (
-              <li key={h.id}>
-                <form action={toggleHabit}>
-                  <input type="hidden" name="id" value={h.id} />
-                  <input type="hidden" name="day" value={today} />
-                  <input type="hidden" name="done" value={String(!habitDone.has(h.id))} />
-                  <button className="tick" aria-label={habitDone.has(h.id) ? "Mark not done" : "Mark done"}>
-                    {habitDone.has(h.id) ? "✓" : ""}
-                  </button>
-                </form>
-                <span className="grow" style={habitDone.has(h.id) ? { textDecoration: "line-through", color: "var(--muted)" } : undefined}>
-                  {h.title}
-                </span>
-                {h.link && (
-                  <a href={h.link} target="_blank" rel="noreferrer" className="meta">Open</a>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {(learning.data ?? []).length > 0 && (
-        <section className="card">
-          <h2>
-            <Link href="/learning">Learning today</Link>
-          </h2>
-          <ul className="items">
-            {learning.data!.map((l) => (
-              <li key={l.id}>
-                <Link href={`/learning/${l.id}`} className="grow">{l.title}</Link>
-                <span className="meta">{l.progress_pct}%</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <section className="card">
-        <h2>
-          <Link href="/money">Bills due, next 3 days</Link>
-        </h2>
-        {(bills.data ?? []).length === 0 ? (
-          <p className="empty">None.</p>
-        ) : (
-          <ul className="items">
-            {bills.data!.map((b) => (
-              <li key={b.id}>
-                <span className="grow">{b.name}</span>
-                <span>£{Number(b.amount_gbp).toFixed(2)}</span>
-                <span className="time">{b.due_date && b.due_date < today ? "overdue" : b.due_date}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    </>
+        <Card>
+          <CardHeader>
+            <div>
+              <CardTitle>Habits and training</CardTitle>
+              <CardDescription>Tick them off as you go</CardDescription>
+            </div>
+            <CardAction><Button asChild variant="ghost" size="sm"><Link href="/habits">Habits <ArrowRight /></Link></Button></CardAction>
+          </CardHeader>
+          <CardContent>
+            {d.habitsToday.length + d.workoutsToday.length + d.learningToday.length === 0 ? (
+              <p className="text-muted-foreground">Nothing planned. <Link href="/habits">Add a habit</Link> or <Link href="/workouts">plan a workout</Link>.</p>
+            ) : (
+              <ul className="items">
+                {d.workoutsToday.map((w) => (
+                  <li key={w.id}>
+                    <form action={toggleWorkout}>
+                      <input type="hidden" name="id" value={w.id} />
+                      <input type="hidden" name="done" value={String(!w.done)} />
+                      <button className="tick" aria-label={w.done ? "Mark not done" : "Mark done"}>{w.done ? "✓" : ""}</button>
+                    </form>
+                    <Dumbbell className="size-4 flex-none" style={{ color: "var(--c-health)" }} />
+                    <span className="grow truncate">{w.kind === "crossfit" ? "CrossFit" : w.kind === "gym" ? "Gym" : "Workout"}{w.notes ? `: ${w.notes}` : ""}</span>
+                    {w.duration_min && <span className="meta">{w.duration_min} min</span>}
+                  </li>
+                ))}
+                {d.habitsToday.map((h) => (
+                  <li key={h.id}>
+                    <form action={toggleHabit}>
+                      <input type="hidden" name="id" value={h.id} />
+                      <input type="hidden" name="day" value={d.today} />
+                      <input type="hidden" name="done" value={String(!h.done)} />
+                      <button className="tick" aria-label={h.done ? "Mark not done" : "Mark done"}>{h.done ? "✓" : ""}</button>
+                    </form>
+                    <Flame className="size-4 flex-none" style={{ color: "var(--c-habits)" }} />
+                    <span className="grow truncate">{h.title}</span>
+                    {h.streak > 0 && <span className="meta">{h.streak} in a row</span>}
+                    {h.link && <a href={h.link} target="_blank" rel="noreferrer" className="text-sm font-medium">Open</a>}
+                  </li>
+                ))}
+                {d.learningToday.map((l) => (
+                  <li key={l.id}>
+                    <BookOpen className="ml-2 size-4 flex-none" style={{ color: "var(--c-learning)" }} />
+                    <Link href={`/learning/${l.id}`} className="title grow truncate">{l.title}</Link>
+                    <span className="meta">{l.progress_pct}%</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </div>
   );
 }

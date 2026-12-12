@@ -108,7 +108,7 @@ export default async function TasksPage({
                   <form action={t.status === "done" ? reopenTask : completeTask}>
                     <input type="hidden" name="id" value={t.id} />
                     <button className="tick" aria-label={t.status === "done" ? "Reopen" : "Mark done"}>
-                      {t.status === "done" ? "↺" : "✓"}
+                      {t.status === "done" ? "✓" : ""}
                     </button>
                   </form>
                   <Link href={`/tasks/${t.id}`} className="title grow">

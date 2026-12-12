@@ -1,0 +1,100 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import {
+  BookOpen, Briefcase, CheckSquare, Dumbbell, Flame, Home, LogOut, Settings, Target, Wallet,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+
+const LINKS = [
+  { href: "/", label: "Today", icon: Home, color: "var(--c-work)" },
+  { href: "/tasks", label: "Tasks", icon: CheckSquare, color: "var(--c-work)" },
+  { href: "/jobs", label: "Jobs", icon: Briefcase, color: "var(--c-jobs)" },
+  { href: "/workouts", label: "Gym", icon: Dumbbell, color: "var(--c-health)" },
+  { href: "/habits", label: "Habits", icon: Flame, color: "var(--c-habits)" },
+  { href: "/money", label: "Money", icon: Wallet, color: "var(--c-money)" },
+  { href: "/goals", label: "Goals", icon: Target, color: "var(--c-personal)" },
+  { href: "/learning", label: "Learning", icon: BookOpen, color: "var(--c-learning)" },
+  { href: "/settings", label: "Settings", icon: Settings, color: "var(--muted-foreground)" },
+];
+const PHONE = ["/", "/tasks", "/habits", "/workouts", "/money"];
+
+function active(path: string, href: string) {
+  return href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`);
+}
+
+export function Shell({ children }: { children: React.ReactNode }) {
+  const path = usePathname();
+  if (path.startsWith("/login") || path.startsWith("/auth")) {
+    return <main className="mx-auto max-w-md px-4 py-10">{children}</main>;
+  }
+  return (
+    <div className="min-h-dvh md:flex">
+      <aside className="hidden md:flex md:w-60 md:flex-none md:flex-col md:border-r md:bg-sidebar md:px-3 md:py-5 sticky top-0 h-dvh">
+        <Link href="/" className="mb-6 flex items-center gap-2 px-3 text-foreground no-underline">
+          <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+            <CheckSquare className="size-4" />
+          </span>
+          <span className="text-lg font-semibold">Life</span>
+        </Link>
+        <p className="mb-2 px-3 text-xs font-medium uppercase tracking-wider text-muted-foreground">Menu</p>
+        <nav className="flex flex-1 flex-col gap-0.5">
+          {LINKS.map(({ href, label, icon: Icon, color }) => (
+            <Link
+              key={href}
+              href={href}
+              className={cn(
+                "flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium no-underline transition",
+                active(path, href) ? "bg-secondary text-secondary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+              )}
+            >
+              <Icon className="size-[18px]" style={{ color: active(path, href) ? undefined : color }} />
+              {label}
+            </Link>
+          ))}
+        </nav>
+        <form action="/auth/signout" method="post">
+          <button data-variant="ghost" className="flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-muted-foreground hover:bg-muted">
+            <LogOut className="size-[18px]" /> Sign out
+          </button>
+        </form>
+      </aside>
+
+      <div className="min-w-0 flex-1">
+        <header className="sticky top-0 z-20 flex items-center justify-between border-b bg-card/90 px-4 py-3 backdrop-blur md:hidden" style={{ paddingTop: "max(12px, env(safe-area-inset-top))" }}>
+          <Link href="/" className="flex items-center gap-2 text-foreground no-underline">
+            <span className="flex size-7 items-center justify-center rounded-lg bg-primary text-primary-foreground"><CheckSquare className="size-4" /></span>
+            <span className="font-semibold">Life</span>
+          </Link>
+          <div className="flex items-center gap-1">
+            {LINKS.slice(6).map(({ href, label, icon: Icon }) => (
+              <Link key={href} href={href} aria-label={label} className={cn("flex size-10 items-center justify-center rounded-lg", active(path, href) ? "bg-secondary text-secondary-foreground" : "text-muted-foreground")}>
+                <Icon className="size-5" />
+              </Link>
+            ))}
+            <Link href="/jobs" aria-label="Jobs" className={cn("flex size-10 items-center justify-center rounded-lg", active(path, "/jobs") ? "bg-secondary text-secondary-foreground" : "text-muted-foreground")}>
+              <Briefcase className="size-5" />
+            </Link>
+          </div>
+        </header>
+
+        <main className="mx-auto w-full max-w-6xl px-4 pb-28 pt-5 md:px-8 md:pb-10 md:pt-8">{children}</main>
+
+        <nav className="fixed inset-x-0 bottom-0 z-20 flex border-t bg-card/95 backdrop-blur md:hidden" style={{ paddingBottom: "max(8px, env(safe-area-inset-bottom))" }}>
+          {LINKS.filter((l) => PHONE.includes(l.href)).map(({ href, label, icon: Icon, color }) => {
+            const on = active(path, href);
+            return (
+              <Link key={href} href={href} className="flex flex-1 flex-col items-center gap-0.5 pt-2 text-[11px] font-medium no-underline" style={{ color: on ? color : "var(--muted-foreground)" }}>
+                <span className={cn("flex h-7 w-12 items-center justify-center rounded-full", on && "bg-secondary")}>
+                  <Icon className="size-5" />
+                </span>
+                {label}
+              </Link>
+            );
+          })}
+        </nav>
+      </div>
+    </div>
+  );
+}
