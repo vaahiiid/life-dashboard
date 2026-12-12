@@ -4,7 +4,7 @@ import Link, { useLinkStatus } from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import {
-  BookOpen, Briefcase, CheckSquare, Dumbbell, Flame, GlassWater, Home, LogOut, Settings, ShoppingCart, Target, Wallet,
+  BookOpen, Briefcase, CheckSquare, Dumbbell, Flame, GlassWater, Home, Utensils, LogOut, Settings, ShoppingCart, Target, Wallet,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -13,6 +13,7 @@ const LINKS = [
   { href: "/tasks", label: "Tasks", icon: CheckSquare, color: "var(--c-work)" },
   { href: "/jobs", label: "Jobs", icon: Briefcase, color: "var(--c-jobs)" },
   { href: "/workouts", label: "Gym", icon: Dumbbell, color: "var(--c-health)" },
+  { href: "/food", label: "Calories", icon: Utensils, color: "#12b76a" },
   { href: "/drinks", label: "Drinks", icon: GlassWater, color: "#0ba5ec" },
   { href: "/habits", label: "Habits", icon: Flame, color: "var(--c-habits)" },
   { href: "/money", label: "Money", icon: Wallet, color: "var(--c-money)" },
@@ -21,7 +22,7 @@ const LINKS = [
   { href: "/learning", label: "Learning", icon: BookOpen, color: "var(--c-learning)" },
   { href: "/settings", label: "Settings", icon: Settings, color: "var(--muted-foreground)" },
 ];
-const PHONE = ["/", "/tasks", "/drinks", "/habits", "/workouts"];
+const PHONE = ["/", "/tasks", "/food", "/drinks", "/habits", "/workouts"];
 
 function active(path: string, href: string) {
   return href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`);

@@ -7,6 +7,8 @@ import { formatDay, formatTime } from "@/lib/dates";
 import { AREA_LABELS } from "@/lib/areas";
 import { loadInsights } from "@/lib/insights";
 import { loadDrinkDay, loadDrinkTypes } from "@/lib/drinks";
+import { loadFoodDay, loadFoods } from "@/lib/food";
+import { FoodPanel } from "@/components/food-panel";
 import { DrinkPanel } from "@/components/drink-panel";
 import { londonToday } from "@/lib/dates";
 import { addTask, completeTask } from "./actions";
@@ -47,7 +49,7 @@ export default async function TodayPage() {
   // Calendar refresh (at most every 10 minutes) runs after the page is sent, so it never slows Today down.
   if (userId) after(() => syncCalendars(supabase, userId));
   const now = new Date();
-  const [d, drinkTypes, drinks] = await Promise.all([loadInsights(supabase, now), loadDrinkTypes(supabase), loadDrinkDay(supabase, londonToday(now))]);
+  const [d, drinkTypes, drinks, foods, food] = await Promise.all([loadInsights(supabase, now), loadDrinkTypes(supabase), loadDrinkDay(supabase, londonToday(now)), loadFoods(supabase), loadFoodDay(supabase, londonToday(now))]);
   const dayOfYear = Math.floor((Date.parse(`${d.today}T00:00:00Z`) - Date.parse(`${d.today.slice(0, 4)}-01-01T00:00:00Z`)) / 86_400_000);
   const next = d.nextMeeting;
   const mins = next ? minutesUntil(next.starts_at, now) : 0;
@@ -145,6 +147,19 @@ export default async function TodayPage() {
       </div>
 
       {/* PERFORMANCE */}
+      <div className="grid gap-4 lg:grid-cols-2">
+      <Card>
+        <CardHeader>
+          <div>
+            <CardTitle className="flex items-center gap-2"><span aria-hidden>🍽️</span> Calories</CardTitle>
+            <CardDescription>Tap what you just ate</CardDescription>
+          </div>
+          <CardAction><Button asChild variant="ghost" size="sm"><Link href="/food">Add food <ArrowRight /></Link></Button></CardAction>
+        </CardHeader>
+        <CardContent>
+          <FoodPanel compact foods={foods.filter((f) => !f.archived)} kcal={food.kcal} protein={food.protein} goal={food.goal} proteinGoal={food.proteinGoal} />
+        </CardContent>
+      </Card>
       <Card>
         <CardHeader>
           <div>
@@ -157,6 +172,7 @@ export default async function TodayPage() {
           <DrinkPanel compact types={drinkTypes.filter((t) => !t.archived)} water={drinks.water} caffeine={drinks.caffeine} goal={drinks.goal} limit={drinks.limit} />
         </CardContent>
       </Card>
+      </div>
 
       <Card>
         <CardHeader>

@@ -37,7 +37,7 @@ export default async function DrinksPage() {
                 <span className="title grow">
                   {l.name} · {l.ml} ml
                   <br />
-                  <span className="meta">{formatTime(l.at)}{l.caffeine_mg ? ` · ${l.caffeine_mg} mg caffeine` : ""}</span>
+                  <span className="meta">{formatTime(l.at)}{l.caffeine_mg ? ` · ${l.caffeine_mg} mg caffeine` : ""}{l.kcal ? ` · ${l.kcal} kcal` : ""}</span>
                 </span>
                 <form action={deleteLog}>
                   <input type="hidden" name="id" value={l.id} />
@@ -70,7 +70,7 @@ export default async function DrinksPage() {
       <section className="card">
         <h2>My drinks</h2>
         <p className="meta" style={{ whiteSpace: "normal", marginBottom: 8 }}>
-          Size is your usual cup or bottle. "Counts as water" is how much of it adds to your water goal. Caffeine is per usual size; the starting numbers are typical estimates, change them to match yours.
+          Size is your usual cup or bottle. "Counts as water" is how much of it adds to your water goal. Caffeine and kcal are per usual size (kcal counts in your calorie counter); the starting numbers are typical estimates, change them to match yours.
         </p>
         <div className="grid gap-3">
           {active.map((t) => (
@@ -82,6 +82,7 @@ export default async function DrinksPage() {
                 <label className="text-xs">ml<input name="ml" defaultValue={t.ml} inputMode="numeric" style={{ width: 70 }} /></label>
                 <label className="text-xs">Water %<input name="water_pct" defaultValue={t.water_pct} inputMode="numeric" style={{ width: 70 }} /></label>
                 <label className="text-xs">Caffeine mg<input name="caffeine_mg" defaultValue={t.caffeine_mg} inputMode="numeric" style={{ width: 80 }} /></label>
+                <label className="text-xs">kcal<input name="kcal" defaultValue={t.kcal} inputMode="numeric" style={{ width: 64 }} /></label>
                 <label className="text-xs">Order<input name="sort" defaultValue={t.sort} inputMode="numeric" style={{ width: 56 }} /></label>
                 <button data-variant="outline" className="h-10 rounded-md border px-3 text-sm">Save</button>
               </form>
@@ -98,6 +99,7 @@ export default async function DrinksPage() {
           <label className="text-xs">ml<input name="ml" placeholder="250" inputMode="numeric" style={{ width: 70 }} /></label>
           <label className="text-xs">Water %<input name="water_pct" placeholder="100" inputMode="numeric" style={{ width: 70 }} /></label>
           <label className="text-xs">Caffeine mg<input name="caffeine_mg" placeholder="0" inputMode="numeric" style={{ width: 80 }} /></label>
+          <label className="text-xs">kcal<input name="kcal" placeholder="0" inputMode="numeric" style={{ width: 64 }} /></label>
           <button>Add drink</button>
         </form>
         {hidden.length > 0 && (

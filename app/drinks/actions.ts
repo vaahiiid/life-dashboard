@@ -8,6 +8,7 @@ import { londonToday } from "@/lib/dates";
 function refresh() {
   revalidatePath("/drinks");
   revalidatePath("/");
+  revalidatePath("/food");
 }
 
 function int(fd: FormData, k: string, min: number, max: number, fallback: number) {
@@ -20,7 +21,7 @@ export async function logDrink(fd: FormData) {
   const id = str(fd, "type_id");
   if (!id) return;
   const supabase = await createClient();
-  const { data: t } = await supabase.from("drink_types").select("id,name,emoji,ml,water_pct,caffeine_mg").eq("id", id).maybeSingle();
+  const { data: t } = await supabase.from("drink_types").select("id,name,emoji,ml,water_pct,caffeine_mg,kcal").eq("id", id).maybeSingle();
   if (!t) return;
   const times = [0.5, 1, 1.5, 2].includes(Number(str(fd, "times"))) ? Number(str(fd, "times")) : 1;
   const ml = Math.round(t.ml * times);
@@ -28,6 +29,7 @@ export async function logDrink(fd: FormData) {
     type_id: t.id, name: t.name, emoji: t.emoji, ml,
     water_ml: Math.round((ml * t.water_pct) / 100),
     caffeine_mg: Math.round(t.caffeine_mg * times),
+    kcal: Math.round(t.kcal * times),
     day: londonToday(),
   });
   refresh();
@@ -48,6 +50,7 @@ function typeFields(fd: FormData) {
     ml: int(fd, "ml", 10, 3000, 250),
     water_pct: int(fd, "water_pct", 0, 100, 100),
     caffeine_mg: int(fd, "caffeine_mg", 0, 1000, 0),
+    kcal: int(fd, "kcal", 0, 2000, 0),
   };
 }
 
