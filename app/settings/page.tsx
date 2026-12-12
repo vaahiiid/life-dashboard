@@ -22,7 +22,7 @@ export default async function SettingsPage() {
     .gte("starts_at", new Date().toISOString());
   const { data: profile } = await supabase
     .from("profiles")
-    .select("email,digest_hour,digest_enabled,reminders_enabled")
+    .select("email,display_name,digest_hour,digest_enabled,reminders_enabled")
     .maybeSingle();
 
   return (
@@ -33,13 +33,17 @@ export default async function SettingsPage() {
       <section className="card">
         <h2>Emails</h2>
         <form className="stack" action={saveEmailSettings}>
+          <label>
+            Your first name (for the good morning)
+            <input name="display_name" defaultValue={profile?.display_name ?? ""} maxLength={40} style={{ maxWidth: 220 }} />
+          </label>
           <label style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <input type="checkbox" name="digest_enabled" defaultChecked={profile?.digest_enabled ?? true} />
             Morning email with my day
           </label>
           <label>
             Send it at (UK time)
-            <select name="digest_hour" defaultValue={String(profile?.digest_hour ?? 7)} style={{ maxWidth: 140 }}>
+            <select name="digest_hour" defaultValue={String(profile?.digest_hour ?? 5)} style={{ maxWidth: 140 }}>
               {Array.from({ length: 24 }, (_, h) => (
                 <option key={h} value={h}>{String(h).padStart(2, "0")}:00</option>
               ))}

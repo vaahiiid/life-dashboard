@@ -13,7 +13,7 @@ const MEETING_LEAD_MIN = 15; // email about 15 minutes before a meeting
 const JOB_LEAD_MIN = 60; // and 60 minutes before an interview or other job step
 const DIGEST_WINDOW_HOURS = 3; // morning email is only sent within 3 hours of the chosen time
 
-type Profile = { id: string; email: string | null; digest_hour: number; digest_enabled: boolean; reminders_enabled: boolean };
+type Profile = { id: string; email: string | null; display_name: string | null; digest_hour: number; digest_enabled: boolean; reminders_enabled: boolean };
 
 function londonHour(now: Date) {
   return Number(new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", hourCycle: "h23" }).format(now));
@@ -27,6 +27,26 @@ async function claim(db: SupabaseClient, userId: string, itemType: string, itemI
 
 async function release(db: SupabaseClient, itemType: string, itemId: string, kind: string) {
   await db.from("reminders_sent").delete().match({ item_type: itemType, item_id: itemId, kind });
+}
+
+// A different opening line each day of the year.
+const MORNING_LINES = [
+  "Early start, clear head. Today is yours to shape.",
+  "You are up before most of the country. Use that quiet hour well.",
+  "One focused step at a time. Small wins add up to big ones.",
+  "Discipline is choosing what you want most over what you want now. You've got this.",
+  "New day, clean page. Decide what matters and do that first.",
+  "Progress, not perfection. Show up and keep moving.",
+  "The work you do this morning is a gift to the person you'll be tonight.",
+  "Strong body, calm mind, clear plan. Let's go.",
+  "You don't have to do everything today, only the right things.",
+  "Every interview, every rep, every task is a step forward. Keep stacking them.",
+  "Breathe, drink some water, look at your plan. Then go and win the morning.",
+  "Consistency beats intensity. Today, just be consistent.",
+];
+
+function plural(n: number, one: string, many = `${one}s`) {
+  return `${n} ${n === 1 ? one : many}`;
 }
 
 function link(url: string | null, label: string) {
@@ -65,15 +85,34 @@ async function morningDigest(db: SupabaseClient, p: Profile, now: Date) {
   );
   const billItems = (bills.data ?? []).map((b) => `${esc(b.name)} £${Number(b.amount_gbp).toFixed(2)} · due ${formatDay(b.due_date!)}`);
 
+  const dayOfYear = Math.floor((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${today.slice(0, 4)}-01-01T00:00:00Z`)) / 86_400_000);
+  const name = p.display_name?.trim();
+  const counts = [
+    meetingItems.length && plural(meetingItems.length, "meeting"),
+    taskItems.length && plural(taskItems.length, "task"),
+    workoutItems.length && plural(workoutItems.length, "workout"),
+    jobItems.length && plural(jobItems.length, "job step"),
+    billItems.length && plural(billItems.length, "bill"),
+  ].filter(Boolean) as string[];
+  const firstMeeting = (meetings.data ?? [])[0];
+  const recap = counts.length
+    ? `Today you have ${counts.length > 1 ? `${counts.slice(0, -1).join(", ")} and ${counts.at(-1)}` : counts[0]}.` +
+      (firstMeeting ? ` Your first meeting is at ${formatTime(firstMeeting.starts_at)}.` : "")
+    : "Nothing is booked today, so you can choose where your energy goes.";
+  const intro =
+    `<p style="font-size:17px;margin:0 0 6px">Good morning${name ? `, ${esc(name)}` : ""}! ☀️</p>` +
+    `<p style="margin:0 0 10px;color:#444"><em>${esc(MORNING_LINES[dayOfYear % MORNING_LINES.length])}</em></p>` +
+    `<p style="margin:0 0 4px">${esc(recap)}</p>`;
+
   const body =
+    intro +
     section("Meetings today", meetingItems) +
     section("Tasks due", taskItems) +
     section("Workout", workoutItems) +
     section("Job search, next 3 days", jobItems) +
-    section("Bills, next 3 days", billItems) ||
-    `<p>Nothing planned for today. A clear day.</p>`;
+    section("Bills, next 3 days", billItems);
 
-  const ok = await sendEmail(p.email!, `Your day: ${formatDay(today)}`, layout(formatDay(today), body));
+  const ok = await sendEmail(p.email!, `Good morning${name ? `, ${name}` : ""}: your ${formatDay(today)}`, layout(formatDay(today), body));
   if (!ok) await release(db, "digest", p.id, kind);
 }
 
@@ -153,7 +192,7 @@ export async function POST(request: NextRequest) {
   const hour = londonHour(now);
   const { data: profiles } = await db
     .from("profiles")
-    .select("id,email,digest_hour,digest_enabled,reminders_enabled");
+    .select("id,email,display_name,digest_hour,digest_enabled,reminders_enabled");
 
   const results = await Promise.allSettled(
     ((profiles ?? []) as Profile[])

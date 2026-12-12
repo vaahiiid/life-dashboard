@@ -50,6 +50,7 @@ export async function saveEmailSettings(formData: FormData) {
   await supabase
     .from("profiles")
     .update({
+      display_name: String(formData.get("display_name") ?? "").trim().slice(0, 40) || null,
       digest_enabled: formData.get("digest_enabled") === "on",
       reminders_enabled: formData.get("reminders_enabled") === "on",
       ...(Number.isInteger(hour) && hour >= 0 && hour <= 23 ? { digest_hour: hour } : {}),
