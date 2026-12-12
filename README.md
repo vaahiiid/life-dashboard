@@ -14,6 +14,11 @@ Stack: Next.js (screens) · Supabase, London region (database + login) · Vercel
 | 4 | Workouts: weekly plan and done log | |
 | 5 | Email: 7am digest + reminders | |
 
+## Where it runs
+
+- Supabase project `life-dashboard` in the "Personal" organisation, London region. Schema 0001 and 0002 applied on 12 Dec 2026.
+- Vercel project `life-dashboard` (Hobby), deployed from the `main` branch.
+
 ## One-time setup (about 30 minutes)
 
 ### 1. Supabase (database and login)
