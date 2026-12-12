@@ -5,6 +5,7 @@ const LINKS = [
   ["tasks", "/tasks", "Tasks"],
   ["jobs", "/jobs", "Jobs"],
   ["workouts", "/workouts", "Gym"],
+  ["habits", "/habits", "Habits"],
   ["money", "/money", "Money"],
   ["goals", "/goals", "Goals"],
   ["learning", "/learning", "Learning"],

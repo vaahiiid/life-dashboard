@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { syncCalendars } from "@/lib/calendar";
 import { addDays, formatDay, formatTime, londonLocalToIso, londonToday, TZ } from "@/lib/dates";
 import { esc, layout, section, sendEmail } from "@/lib/email";
+import { isoWeekday } from "@/lib/habits";
 
 
 const MIN = 60_000;
@@ -63,14 +64,18 @@ export async function buildMorning(db: SupabaseClient, p: Profile, now: Date) {
   const dayStart = londonLocalToIso(`${today}T00:00`)!;
   const dayEnd = londonLocalToIso(`${addDays(today, 1)}T00:00`)!;
   const soon = addDays(today, 3);
-  const [meetings, tasks, workouts, jobs, bills, learning] = await Promise.all([
+  const [meetings, tasks, workouts, jobs, bills, learning, habits] = await Promise.all([
     db.from("meetings").select("title,starts_at,join_link").eq("user_id", p.id).gte("starts_at", dayStart).lt("starts_at", dayEnd).order("starts_at"),
     db.from("tasks").select("title,due_date,priority").eq("user_id", p.id).neq("status", "done").lte("due_date", today).order("due_date").order("priority"),
     db.from("workouts").select("kind,notes,duration_min").eq("user_id", p.id).eq("day", today),
     db.from("job_applications").select("company,role,next_step,next_step_at").eq("user_id", p.id).gte("next_step_at", dayStart).lt("next_step_at", londonLocalToIso(`${addDays(soon, 1)}T00:00`)!).order("next_step_at"),
     db.from("money_items").select("name,amount_gbp,due_date").eq("user_id", p.id).eq("kind", "bill").eq("paid", false).gte("due_date", today).lte("due_date", soon).order("due_date"),
     db.from("learning_items").select("title,progress_pct").eq("user_id", p.id).eq("done", false).eq("next_session", today),
+    db.from("habits").select("title,weekdays,minutes").eq("user_id", p.id).eq("archived", false).order("created_at"),
   ]);
+  const habitItems = (habits.data ?? [])
+    .filter((h) => h.weekdays.includes(isoWeekday(today)))
+    .map((h) => `${esc(h.title)}${h.minutes ? ` (${h.minutes} min)` : ""}`);
 
   const seen = new Set<string>();
   const meetingItems = (meetings.data ?? [])
@@ -94,6 +99,7 @@ export async function buildMorning(db: SupabaseClient, p: Profile, now: Date) {
     meetingItems.length && plural(meetingItems.length, "meeting"),
     taskItems.length && plural(taskItems.length, "task"),
     workoutItems.length && plural(workoutItems.length, "workout"),
+    habitItems.length && plural(habitItems.length, "habit"),
     jobItems.length && plural(jobItems.length, "job step"),
     billItems.length && plural(billItems.length, "bill"),
   ].filter(Boolean) as string[];
@@ -112,6 +118,7 @@ export async function buildMorning(db: SupabaseClient, p: Profile, now: Date) {
     section("Meetings today", meetingItems) +
     section("Tasks due", taskItems) +
     section("Workout", workoutItems) +
+    section("Habits", habitItems) +
     section("Job search, next 3 days", jobItems) +
     section("Bills, next 3 days", billItems) +
     section("Learning today", (learning.data ?? []).map((l) => `${esc(l.title)} (${l.progress_pct}%)`));
@@ -143,7 +150,7 @@ export async function buildRecap(db: SupabaseClient, p: Profile, now: Date) {
   const dayStart = londonLocalToIso(`${today}T00:00`)!;
   const tomStart = londonLocalToIso(`${tomorrow}T00:00`)!;
   const tomEnd = londonLocalToIso(`${addDays(tomorrow, 1)}T00:00`)!;
-  const [doneTasks, openTasks, workouts, tomMeetings, tomTasks, tomWorkouts, tomJobs] = await Promise.all([
+  const [doneTasks, openTasks, workouts, tomMeetings, tomTasks, tomWorkouts, tomJobs, habits, habitChecks] = await Promise.all([
     db.from("tasks").select("title").eq("user_id", p.id).eq("status", "done").gte("done_at", dayStart).lt("done_at", tomStart),
     db.from("tasks").select("title,due_date").eq("user_id", p.id).neq("status", "done").lte("due_date", today).order("due_date"),
     db.from("workouts").select("kind,notes,done").eq("user_id", p.id).eq("day", today),
@@ -151,17 +158,23 @@ export async function buildRecap(db: SupabaseClient, p: Profile, now: Date) {
     db.from("tasks").select("title").eq("user_id", p.id).neq("status", "done").eq("due_date", tomorrow),
     db.from("workouts").select("kind,notes,duration_min").eq("user_id", p.id).eq("day", tomorrow),
     db.from("job_applications").select("company,role,next_step,next_step_at").eq("user_id", p.id).gte("next_step_at", tomStart).lt("next_step_at", tomEnd).order("next_step_at"),
+    db.from("habits").select("id,title,weekdays").eq("user_id", p.id).eq("archived", false).order("created_at"),
+    db.from("habit_checks").select("habit_id").eq("user_id", p.id).eq("day", today),
   ]);
+  const checked = new Set((habitChecks.data ?? []).map((c) => c.habit_id));
+  const todaysHabits = (habits.data ?? []).filter((h) => h.weekdays.includes(isoWeekday(today)));
 
   const KIND: Record<string, string> = { gym: "Gym", crossfit: "CrossFit", other: "Workout" };
   const w = workouts.data ?? [];
   const done = [
     ...(doneTasks.data ?? []).map((t) => `✓ ${esc(t.title)}`),
     ...w.filter((x) => x.done).map((x) => `✓ ${KIND[x.kind] ?? "Workout"}${x.notes ? `: ${esc(x.notes)}` : ""}`),
+    ...todaysHabits.filter((h) => checked.has(h.id)).map((h) => `✓ ${esc(h.title)}`),
   ];
   const open = [
     ...(openTasks.data ?? []).map((t) => `${esc(t.title)}${t.due_date! < today ? ` <span style="color:#b91c1c">(overdue)</span>` : ""}`),
     ...w.filter((x) => !x.done).map((x) => `${KIND[x.kind] ?? "Workout"}${x.notes ? `: ${esc(x.notes)}` : ""} (not ticked)`),
+    ...todaysHabits.filter((h) => !checked.has(h.id)).map((h) => `${esc(h.title)} (not ticked; there's still time)`),
   ];
   const seen = new Set<string>();
   const tomorrowItems = [

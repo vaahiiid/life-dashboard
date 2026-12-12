@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { isoWeekday } from "@/lib/habits";
+import { toggleHabit } from "./habits/actions";
 import { createClient } from "@/lib/supabase/server";
 import { syncCalendars } from "@/lib/calendar";
 import { addDays, formatDay, formatTime, londonToday } from "@/lib/dates";
@@ -20,7 +22,7 @@ export default async function TodayPage() {
   const dayStart = new Date(`${today}T00:00:00Z`);
   dayStart.setUTCHours(dayStart.getUTCHours() - 2); // covers BST; filtered precisely below
 
-  const [meetings, tasks, workouts, jobs, bills, learning] = await Promise.all([
+  const [meetings, tasks, workouts, jobs, bills, learning, habits, habitChecks] = await Promise.all([
     supabase
       .from("meetings")
       .select("id,title,starts_at,join_link")
@@ -54,7 +56,12 @@ export default async function TodayPage() {
       .select("id,title,progress_pct")
       .eq("done", false)
       .eq("next_session", today),
+    supabase.from("habits").select("id,title,link,weekdays").eq("archived", false).order("created_at"),
+    supabase.from("habit_checks").select("habit_id").eq("day", today),
   ]);
+  const wd = isoWeekday(today);
+  const todaysHabits = (habits.data ?? []).filter((h) => h.weekdays.includes(wd));
+  const habitDone = new Set((habitChecks.data ?? []).map((c) => c.habit_id));
 
   // Same event can arrive from two connected calendars (e.g. an invite you also accepted): show it once.
   const seen = new Set<string>();
@@ -161,6 +168,34 @@ export default async function TodayPage() {
           </ul>
         )}
       </section>
+
+      {todaysHabits.length > 0 && (
+        <section className="card">
+          <h2>
+            <Link href="/habits">Habits today</Link>
+          </h2>
+          <ul className="items">
+            {todaysHabits.map((h) => (
+              <li key={h.id}>
+                <form action={toggleHabit}>
+                  <input type="hidden" name="id" value={h.id} />
+                  <input type="hidden" name="day" value={today} />
+                  <input type="hidden" name="done" value={String(!habitDone.has(h.id))} />
+                  <button className="tick" aria-label={habitDone.has(h.id) ? "Mark not done" : "Mark done"}>
+                    {habitDone.has(h.id) ? "✓" : ""}
+                  </button>
+                </form>
+                <span className="grow" style={habitDone.has(h.id) ? { textDecoration: "line-through", color: "var(--muted)" } : undefined}>
+                  {h.title}
+                </span>
+                {h.link && (
+                  <a href={h.link} target="_blank" rel="noreferrer" className="meta">Open</a>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {(learning.data ?? []).length > 0 && (
         <section className="card">
