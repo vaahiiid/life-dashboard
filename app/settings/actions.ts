@@ -47,12 +47,15 @@ export async function saveEmailSettings(formData: FormData) {
   } = await supabase.auth.getUser();
   if (!user) return;
   const hour = Number(formData.get("digest_hour"));
+  const recapHour = Number(formData.get("recap_hour"));
   await supabase
     .from("profiles")
     .update({
       display_name: String(formData.get("display_name") ?? "").trim().slice(0, 40) || null,
       digest_enabled: formData.get("digest_enabled") === "on",
       reminders_enabled: formData.get("reminders_enabled") === "on",
+      recap_enabled: formData.get("recap_enabled") === "on",
+      ...(Number.isInteger(recapHour) && recapHour >= 12 && recapHour <= 23 ? { recap_hour: recapHour } : {}),
       ...(Number.isInteger(hour) && hour >= 0 && hour <= 23 ? { digest_hour: hour } : {}),
     })
     .eq("id", user.id);

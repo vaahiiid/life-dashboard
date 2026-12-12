@@ -13,7 +13,7 @@ const MEETING_LEAD_MIN = 15; // email about 15 minutes before a meeting
 const JOB_LEAD_MIN = 60; // and 60 minutes before an interview or other job step
 const DIGEST_WINDOW_HOURS = 3; // morning email is only sent within 3 hours of the chosen time
 
-type Profile = { id: string; email: string | null; display_name: string | null; digest_hour: number; digest_enabled: boolean; reminders_enabled: boolean };
+type Profile = { id: string; email: string | null; display_name: string | null; digest_hour: number; digest_enabled: boolean; reminders_enabled: boolean; recap_enabled: boolean; recap_hour: number };
 
 function londonHour(now: Date) {
   return Number(new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", hourCycle: "h23" }).format(now));
@@ -116,6 +116,70 @@ async function morningDigest(db: SupabaseClient, p: Profile, now: Date) {
   if (!ok) await release(db, "digest", p.id, kind);
 }
 
+const EVENING_LINES = [
+  "Whatever today looked like, you showed up. That counts.",
+  "Rest is part of the plan. Switch off and recharge.",
+  "Done is better than perfect. Be proud of what moved today.",
+  "Tomorrow's 5am you will thank tonight's you for an early night.",
+  "Small steps every day. Today was one of them.",
+  "Let go of what didn't get done; it has a place on tomorrow's list.",
+  "Good work today. Close the laptop and breathe.",
+];
+
+async function eveningRecap(db: SupabaseClient, p: Profile, now: Date) {
+  const today = londonToday(now);
+  const kind = `recap-${today}`;
+  if (!(await claim(db, p.id, "recap", p.id, kind))) return;
+
+  const tomorrow = addDays(today, 1);
+  const dayStart = londonLocalToIso(`${today}T00:00`)!;
+  const tomStart = londonLocalToIso(`${tomorrow}T00:00`)!;
+  const tomEnd = londonLocalToIso(`${addDays(tomorrow, 1)}T00:00`)!;
+  const [doneTasks, openTasks, workouts, tomMeetings, tomTasks, tomWorkouts, tomJobs] = await Promise.all([
+    db.from("tasks").select("title").eq("user_id", p.id).eq("status", "done").gte("done_at", dayStart).lt("done_at", tomStart),
+    db.from("tasks").select("title,due_date").eq("user_id", p.id).neq("status", "done").lte("due_date", today).order("due_date"),
+    db.from("workouts").select("kind,notes,done").eq("user_id", p.id).eq("day", today),
+    db.from("meetings").select("title,starts_at,join_link").eq("user_id", p.id).gte("starts_at", tomStart).lt("starts_at", tomEnd).order("starts_at"),
+    db.from("tasks").select("title").eq("user_id", p.id).neq("status", "done").eq("due_date", tomorrow),
+    db.from("workouts").select("kind,notes,duration_min").eq("user_id", p.id).eq("day", tomorrow),
+    db.from("job_applications").select("company,role,next_step,next_step_at").eq("user_id", p.id).gte("next_step_at", tomStart).lt("next_step_at", tomEnd).order("next_step_at"),
+  ]);
+
+  const KIND: Record<string, string> = { gym: "Gym", crossfit: "CrossFit", other: "Workout" };
+  const w = workouts.data ?? [];
+  const done = [
+    ...(doneTasks.data ?? []).map((t) => `✓ ${esc(t.title)}`),
+    ...w.filter((x) => x.done).map((x) => `✓ ${KIND[x.kind] ?? "Workout"}${x.notes ? `: ${esc(x.notes)}` : ""}`),
+  ];
+  const open = [
+    ...(openTasks.data ?? []).map((t) => `${esc(t.title)}${t.due_date! < today ? ` <span style="color:#b91c1c">(overdue)</span>` : ""}`),
+    ...w.filter((x) => !x.done).map((x) => `${KIND[x.kind] ?? "Workout"}${x.notes ? `: ${esc(x.notes)}` : ""} (not ticked)`),
+  ];
+  const seen = new Set<string>();
+  const tomorrowItems = [
+    ...(tomMeetings.data ?? [])
+      .filter((m) => !seen.has(`${m.title}|${m.starts_at}`) && seen.add(`${m.title}|${m.starts_at}`))
+      .map((m) => `<strong>${formatTime(m.starts_at)}</strong> ${esc(m.title)}${link(m.join_link, "Join")}`),
+    ...(tomJobs.data ?? []).map((j) => `<strong>${formatTime(j.next_step_at!)}</strong> ${esc(j.company)}, ${esc(j.role)}: ${esc(j.next_step || "next step")}`),
+    ...(tomWorkouts.data ?? []).map((x) => `${KIND[x.kind] ?? "Workout"}${x.notes ? `: ${esc(x.notes)}` : ""}${x.duration_min ? ` (${x.duration_min} min)` : ""}`),
+    ...(tomTasks.data ?? []).map((t) => `Task: ${esc(t.title)}`),
+  ];
+
+  const name = p.display_name?.trim();
+  const dayOfYear = Math.floor((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${today.slice(0, 4)}-01-01T00:00:00Z`)) / 86_400_000);
+  const summary = `You finished ${plural(done.length, "thing")} today${open.length ? ` and ${plural(open.length, "item")} ${open.length === 1 ? "is" : "are"} still open` : ", and nothing is left open"}.`;
+  const body =
+    `<p style="font-size:17px;margin:0 0 6px">Good evening${name ? `, ${esc(name)}` : ""}! 🌙</p>` +
+    `<p style="margin:0 0 10px">${esc(summary)}</p>` +
+    section("Done today", done) +
+    section("Still open (move or finish tomorrow)", open) +
+    section(`Tomorrow, ${formatDay(tomorrow)}`, tomorrowItems.length ? tomorrowItems : ["Nothing booked yet."]) +
+    `<p style="margin:16px 0 0;color:#444"><em>${esc(EVENING_LINES[dayOfYear % EVENING_LINES.length])}</em></p>`;
+
+  const ok = await sendEmail(p.email!, `Your day in review: ${formatDay(today)}`, layout(`${formatDay(today)}: recap`, body));
+  if (!ok) await release(db, "recap", p.id, kind);
+}
+
 async function reminders(db: SupabaseClient, p: Profile, now: Date) {
   const nowIso = now.toISOString();
   const lines: string[] = [];
@@ -192,7 +256,7 @@ export async function POST(request: NextRequest) {
   const hour = londonHour(now);
   const { data: profiles } = await db
     .from("profiles")
-    .select("id,email,display_name,digest_hour,digest_enabled,reminders_enabled");
+    .select("id,email,display_name,digest_hour,digest_enabled,reminders_enabled,recap_enabled,recap_hour");
 
   const results = await Promise.allSettled(
     ((profiles ?? []) as Profile[])
@@ -201,6 +265,9 @@ export async function POST(request: NextRequest) {
         await syncCalendars(db, p.id).catch((e) => console.error("sync", p.id, e));
         if (p.digest_enabled && hour >= p.digest_hour && hour < p.digest_hour + DIGEST_WINDOW_HOURS) {
           await morningDigest(db, p, now);
+        }
+        if (p.recap_enabled && hour >= p.recap_hour && hour < p.recap_hour + DIGEST_WINDOW_HOURS) {
+          await eveningRecap(db, p, now);
         }
         if (p.reminders_enabled) await reminders(db, p, now);
       }),

@@ -22,7 +22,7 @@ export default async function SettingsPage() {
     .gte("starts_at", new Date().toISOString());
   const { data: profile } = await supabase
     .from("profiles")
-    .select("email,display_name,digest_hour,digest_enabled,reminders_enabled")
+    .select("email,display_name,digest_hour,digest_enabled,reminders_enabled,recap_enabled,recap_hour")
     .maybeSingle();
 
   return (
@@ -45,6 +45,18 @@ export default async function SettingsPage() {
             Send it at (UK time)
             <select name="digest_hour" defaultValue={String(profile?.digest_hour ?? 5)} style={{ maxWidth: 140 }}>
               {Array.from({ length: 24 }, (_, h) => (
+                <option key={h} value={h}>{String(h).padStart(2, "0")}:00</option>
+              ))}
+            </select>
+          </label>
+          <label style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <input type="checkbox" name="recap_enabled" defaultChecked={profile?.recap_enabled ?? true} />
+            Evening recap: what I finished, what is still open, and tomorrow
+          </label>
+          <label>
+            Send it at (UK time)
+            <select name="recap_hour" defaultValue={String(profile?.recap_hour ?? 21)} style={{ maxWidth: 140 }}>
+              {Array.from({ length: 12 }, (_, i) => i + 12).map((h) => (
                 <option key={h} value={h}>{String(h).padStart(2, "0")}:00</option>
               ))}
             </select>
