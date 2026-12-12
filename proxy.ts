@@ -1,8 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-// Refreshes the login session on every request and keeps everyone except
-// ALLOWED_EMAIL out of the app.
+// Refreshes the login session on every request and sends anyone not signed in
+// to /login. Each user only ever sees their own rows (row level security).
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
 
@@ -31,11 +31,7 @@ export async function proxy(request: NextRequest) {
 
   const path = request.nextUrl.pathname;
   const isPublic = path.startsWith("/login") || path.startsWith("/auth");
-  const allowed =
-    !!user &&
-    user.email?.toLowerCase() === process.env.ALLOWED_EMAIL?.toLowerCase();
-
-  if (!allowed && !isPublic) {
+  if (!user && !isPublic) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     return NextResponse.redirect(url);

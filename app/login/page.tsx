@@ -16,7 +16,7 @@ export default function LoginPage() {
       email,
       options: {
         emailRedirectTo: `${window.location.origin}/auth/callback`,
-        shouldCreateUser: false, // the one account is created in Supabase, never from this page
+        shouldCreateUser: true, // a new email creates its own private account
       },
     });
     if (error) {
@@ -29,10 +29,10 @@ export default function LoginPage() {
 
   return (
     <>
-      <h1>Sign in</h1>
+      <h1>Sign in or create your account</h1>
       <div className="card">
         {state === "sent" ? (
-          <p className="empty">Check your email for the sign-in link.</p>
+          <p className="empty">Check your email for the sign-in link. New here? The same link creates your account.</p>
         ) : (
           <form className="row" onSubmit={sendLink}>
             <input
