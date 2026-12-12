@@ -202,3 +202,7 @@ button.tick:active { animation: pop .3s ease; }
 /* Small field labels sit above their box */
 label.text-xs { display: grid; gap: 2px; color: var(--muted-foreground); }
 label.text-xs.flex { display: flex; }
+.event-chip { flex: none; border-radius: 9999px; padding: 2px 10px; font-size: .8rem; font-weight: 600; background: var(--muted); color: var(--muted-foreground); }
+.event-chip.soon { background: color-mix(in srgb, #ee46bc 15%, transparent); color: #c11574; }
+.event-chip.today { background: linear-gradient(90deg, #ee46bc, #7a5af8); color: #fff; animation: pop .6s ease both; }
+.event-hero { text-align: center; background: linear-gradient(135deg, color-mix(in srgb, #ee46bc 12%, var(--card)), color-mix(in srgb, #7a5af8 12%, var(--card))); }

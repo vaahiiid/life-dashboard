@@ -4,6 +4,11 @@ import { syncCalendars } from "@/lib/calendar";
 import { addDays, formatDay, formatTime, londonLocalToIso, londonToday, TZ } from "@/lib/dates";
 import { esc, layout, section, sendEmail } from "@/lib/email";
 import { isoWeekday } from "@/lib/habits";
+import { KIND_EMOJI, loadUpcoming, whenText, yearsText, type Upcoming } from "@/lib/events";
+
+function eventLine(u: Upcoming) {
+  return `${KIND_EMOJI[u.kind]} <strong>${esc(whenText(u))}</strong>: ${esc(u.title)}${yearsText(u) ? ` (${esc(yearsText(u))})` : ""}${u.daysUntil ? `, ${esc(formatDay(u.date))}` : ""}${u.notes ? `<br><span style="color:#666">${esc(u.notes)}</span>` : ""}`;
+}
 
 
 const MIN = 60_000;
@@ -103,6 +108,7 @@ export async function buildMorning(db: SupabaseClient, p: Profile, now: Date) {
     jobItems.length && plural(jobItems.length, "job step"),
     billItems.length && plural(billItems.length, "bill"),
   ].filter(Boolean) as string[];
+  const eventItems = (await loadUpcoming(db, today, p.id)).upcoming.filter((u) => u.daysUntil === 0 || u.daysUntil <= u.remind_days);
   const firstMeeting = (meetings.data ?? [])[0];
   const recap = counts.length
     ? `Today you have ${counts.length > 1 ? `${counts.slice(0, -1).join(", ")} and ${counts.at(-1)}` : counts[0]}.` +
@@ -121,9 +127,11 @@ export async function buildMorning(db: SupabaseClient, p: Profile, now: Date) {
     section("Habits", habitItems) +
     section("Job search, next 3 days", jobItems) +
     section("Bills, next 3 days", billItems) +
-    section("Learning today", (learning.data ?? []).map((l) => `${esc(l.title)} (${l.progress_pct}%)`));
+    section("Learning today", (learning.data ?? []).map((l) => `${esc(l.title)} (${l.progress_pct}%)`)) +
+    section("Birthdays and events", eventItems.map(eventLine));
 
-  return { subject: `Good morning${name ? `, ${name}` : ""}: your ${formatDay(today)}`, html: layout(formatDay(today), body) };
+  const todayEvent = eventItems.find((u) => u.daysUntil === 0);
+  return { subject: `${todayEvent ? `${KIND_EMOJI[todayEvent.kind]} ${todayEvent.title} today · ` : ""}Good morning${name ? `, ${name}` : ""}: your ${formatDay(today)}`, html: layout(formatDay(today), body) };
 }
 
 const EVENING_LINES = [
@@ -249,6 +257,18 @@ export async function reminders(db: SupabaseClient, p: Profile, now: Date) {
     if (await claim(db, p.id, "task", t.id, kind)) {
       claimed.push(["task", t.id, kind]);
       lines.push(`Task: ${esc(t.title)}`);
+    }
+  }
+
+  // Birthdays and events: if the morning email is off, send them as reminders from the morning hour instead.
+  if (!p.digest_enabled && londonHour(now) >= p.digest_hour) {
+    const { upcoming } = await loadUpcoming(db, londonToday(now), p.id);
+    for (const u of upcoming.filter((x) => x.daysUntil === 0 || x.daysUntil === x.remind_days)) {
+      const kind = `event-${u.date}-${u.daysUntil}`;
+      if (await claim(db, p.id, "event", u.id, kind)) {
+        claimed.push(["event", u.id, kind]);
+        lines.push(eventLine(u));
+      }
     }
   }
 

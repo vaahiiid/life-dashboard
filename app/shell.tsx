@@ -4,7 +4,7 @@ import Link, { useLinkStatus } from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import {
-  BookOpen, Briefcase, CheckSquare, Dumbbell, Flame, GlassWater, Home, Utensils, LogOut, Settings, ShoppingCart, Target, Wallet,
+  BookOpen, Briefcase, CheckSquare, Dumbbell, Cake, Flame, GlassWater, Home, Utensils, LogOut, Settings, ShoppingCart, Target, Wallet,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -18,6 +18,7 @@ const LINKS = [
   { href: "/habits", label: "Habits", icon: Flame, color: "var(--c-habits)" },
   { href: "/money", label: "Money", icon: Wallet, color: "var(--c-money)" },
   { href: "/shopping", label: "Shopping", icon: ShoppingCart, color: "var(--c-shopping)" },
+  { href: "/events", label: "Birthdays", icon: Cake, color: "#ee46bc" },
   { href: "/goals", label: "Goals", icon: Target, color: "var(--c-personal)" },
   { href: "/learning", label: "Learning", icon: BookOpen, color: "var(--c-learning)" },
   { href: "/settings", label: "Settings", icon: Settings, color: "var(--muted-foreground)" },
@@ -81,7 +82,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <header className="sticky top-0 z-20 flex items-center justify-between border-b bg-card/90 px-4 py-3 backdrop-blur md:hidden" style={{ paddingTop: "max(12px, env(safe-area-inset-top))" }}>
           <Link href="/" className="flex items-center gap-2 text-foreground no-underline">
             <span className="flex size-7 items-center justify-center rounded-lg bg-primary text-primary-foreground"><CheckSquare className="size-4" /></span>
-            <span className="font-semibold">Life</span>
+            <span className="hidden font-semibold min-[420px]:inline">Life</span>
           </Link>
           <div className="flex items-center gap-1">
             {LINKS.filter((l) => !PHONE.includes(l.href) && l.href !== "/jobs").map(({ href, label, icon: Icon }) => (

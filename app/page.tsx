@@ -9,6 +9,7 @@ import { loadInsights } from "@/lib/insights";
 import { loadDrinkDay, loadDrinkTypes } from "@/lib/drinks";
 import { loadFoodDay, loadFoods } from "@/lib/food";
 import { FoodPanel } from "@/components/food-panel";
+import { KIND_EMOJI, loadUpcoming, whenText, yearsText } from "@/lib/events";
 import { DrinkPanel } from "@/components/drink-panel";
 import { londonToday } from "@/lib/dates";
 import { addTask, completeTask } from "./actions";
@@ -49,7 +50,8 @@ export default async function TodayPage() {
   // Calendar refresh (at most every 10 minutes) runs after the page is sent, so it never slows Today down.
   if (userId) after(() => syncCalendars(supabase, userId));
   const now = new Date();
-  const [d, drinkTypes, drinks, foods, food] = await Promise.all([loadInsights(supabase, now), loadDrinkTypes(supabase), loadDrinkDay(supabase, londonToday(now)), loadFoods(supabase), loadFoodDay(supabase, londonToday(now))]);
+  const [d, drinkTypes, drinks, foods, food, events] = await Promise.all([loadInsights(supabase, now), loadDrinkTypes(supabase), loadDrinkDay(supabase, londonToday(now)), loadFoods(supabase), loadFoodDay(supabase, londonToday(now)), loadUpcoming(supabase, londonToday(now))]);
+  const comingUp = events.upcoming.filter((u) => u.daysUntil <= 30).slice(0, 4);
   const dayOfYear = Math.floor((Date.parse(`${d.today}T00:00:00Z`) - Date.parse(`${d.today.slice(0, 4)}-01-01T00:00:00Z`)) / 86_400_000);
   const next = d.nextMeeting;
   const mins = next ? minutesUntil(next.starts_at, now) : 0;
@@ -173,6 +175,29 @@ export default async function TodayPage() {
         </CardContent>
       </Card>
       </div>
+
+      {comingUp.length > 0 && (
+        <Card>
+          <CardHeader>
+            <div>
+              <CardTitle className="flex items-center gap-2"><span aria-hidden>🎂</span> Coming up</CardTitle>
+              <CardDescription>Birthdays and events in the next 30 days</CardDescription>
+            </div>
+            <CardAction><Button asChild variant="ghost" size="sm"><Link href="/events">All <ArrowRight /></Link></Button></CardAction>
+          </CardHeader>
+          <CardContent>
+            <ul className="items">
+              {comingUp.map((u) => (
+                <li key={u.id}>
+                  <span className="text-2xl" aria-hidden>{KIND_EMOJI[u.kind]}</span>
+                  <Link href={`/events/${u.id}`} className="title grow">{u.title}<br /><span className="meta">{formatDay(u.date)}{yearsText(u) ? ` · ${yearsText(u)}` : ""}</span></Link>
+                  <span className={`event-chip ${u.daysUntil === 0 ? "today" : u.daysUntil <= u.remind_days ? "soon" : ""}`}>{whenText(u)}</span>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>
