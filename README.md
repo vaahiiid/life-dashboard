@@ -11,7 +11,7 @@ Stack: Next.js (screens) · Supabase, London region (database + login) · Vercel
 | 1 | Sign-up and login by email link, a private profile per user, Today page, full database schema | Done |
 | 2 | Tasks page: filter by area, add, edit, priority, reminder time, notes, done list | Done |
 | 3 | Calendar feeds (secret iCal link, recurring events, Teams/Zoom/Meet join links) into Today; Job applications page; Settings | Done |
-| 4 | Workouts: weekly plan and done log | |
+| 4 | Gym page: weekly gym and CrossFit plan, done ticks, copy last week | Done |
 | 5 | Email: 7am digest + reminders | |
 
 ## Where it runs

@@ -120,7 +120,7 @@ export default async function TodayPage() {
       </section>
 
       <section className="card">
-        <h2>Workout</h2>
+        <h2>Workout · <a href="/workouts">plan</a></h2>
         {(workouts.data ?? []).length === 0 ? (
           <p className="empty">Rest day, or nothing planned.</p>
         ) : (
