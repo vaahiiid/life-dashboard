@@ -88,14 +88,14 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
       {items.length === 0 ? (
         gmail && <section className="card"><p className="empty">{old ? "Nothing here yet." : "All clear. New bills and job emails will show up here."}</p></section>
       ) : (
-        <div style={{ display: "grid", gap: 12 }}>
+        <div style={{ display: "grid", gap: 12, gridTemplateColumns: "minmax(0, 1fr)" }}>
           {items.map((i) => (
-            <section key={i.id} className="card" style={{ margin: 0 }}>
+            <section key={i.id} className="card" style={{ margin: 0, minWidth: 0, overflow: "hidden" }}>
               <div className="row-between" style={{ alignItems: "flex-start", gap: 8 }}>
-                <div style={{ minWidth: 0 }}>
-                  <span className="meta">{LABEL[i.guess]} · {sender(i.from_addr)}{i.received_at ? ` · ${formatShortDate(londonToday(new Date(i.received_at)))}` : ""}</span>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <span className="meta" style={{ whiteSpace: "normal" }}>{LABEL[i.guess]} · {sender(i.from_addr)}{i.received_at ? ` · ${formatShortDate(londonToday(new Date(i.received_at)))}` : ""}</span>
                   <h3 style={{ margin: "2px 0 4px", fontSize: "1rem", fontWeight: 600, overflowWrap: "anywhere" }}>{i.subject}</h3>
-                  {i.snippet && <p className="meta" style={{ whiteSpace: "normal", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{i.snippet}</p>}
+                  {i.snippet && <p className="meta" style={{ whiteSpace: "normal", overflowWrap: "anywhere", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{i.snippet}</p>}
                   {(i.amount || i.due_date) && (
                     <p style={{ marginTop: 4, fontWeight: 600 }}>
                       {i.amount ? gbp(i.amount) : ""}{i.amount && i.due_date ? " · " : ""}{i.due_date ? `due ${formatShortDate(i.due_date)}` : ""}
