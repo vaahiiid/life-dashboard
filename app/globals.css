@@ -83,3 +83,5 @@ nav.nav { position: sticky; top: 0; z-index: 10; background: var(--bg); padding:
 /* Checkbox labels sit on one line: box then text. */
 form.stack label:has(> input[type="checkbox"]) { display: flex; flex-direction: row; align-items: center; gap: 6px; color: var(--text); }
 input[type="checkbox"] { width: 18px; height: 18px; padding: 0; accent-color: var(--accent); }
+div.row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; }
+input[type="checkbox"] { flex: none; }
