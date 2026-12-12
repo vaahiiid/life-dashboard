@@ -79,3 +79,7 @@ nav.nav { position: sticky; top: 0; z-index: 10; background: var(--bg); padding:
   form.row > button { flex: 1 1 100%; }
   input, select, textarea { font-size: 16px; } /* stops iPhone zooming into fields */
 }
+
+/* Checkbox labels sit on one line: box then text. */
+form.stack label:has(> input[type="checkbox"]) { display: flex; flex-direction: row; align-items: center; gap: 6px; color: var(--text); }
+input[type="checkbox"] { width: 18px; height: 18px; padding: 0; accent-color: var(--accent); }
