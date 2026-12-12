@@ -39,3 +39,21 @@ export async function syncNow() {
   revalidatePath("/settings");
   revalidatePath("/");
 }
+
+export async function saveEmailSettings(formData: FormData) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+  const hour = Number(formData.get("digest_hour"));
+  await supabase
+    .from("profiles")
+    .update({
+      digest_enabled: formData.get("digest_enabled") === "on",
+      reminders_enabled: formData.get("reminders_enabled") === "on",
+      ...(Number.isInteger(hour) && hour >= 0 && hour <= 23 ? { digest_hour: hour } : {}),
+    })
+    .eq("id", user.id);
+  revalidatePath("/settings");
+}

@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { addFeed, removeFeed, syncNow } from "./actions";
+import { addFeed, removeFeed, saveEmailSettings, syncNow } from "./actions";
 import { Nav } from "../nav";
 
 export const dynamic = "force-dynamic";
@@ -20,11 +20,39 @@ export default async function SettingsPage() {
     .from("meetings")
     .select("id", { count: "exact", head: true })
     .gte("starts_at", new Date().toISOString());
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("email,digest_hour,digest_enabled,reminders_enabled")
+    .maybeSingle();
 
   return (
     <>
       <Nav current="settings" />
       <h1>Settings</h1>
+
+      <section className="card">
+        <h2>Emails</h2>
+        <form className="stack" action={saveEmailSettings}>
+          <label style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <input type="checkbox" name="digest_enabled" defaultChecked={profile?.digest_enabled ?? true} />
+            Morning email with my day
+          </label>
+          <label>
+            Send it at (UK time)
+            <select name="digest_hour" defaultValue={String(profile?.digest_hour ?? 7)} style={{ maxWidth: 140 }}>
+              {Array.from({ length: 24 }, (_, h) => (
+                <option key={h} value={h}>{String(h).padStart(2, "0")}:00</option>
+              ))}
+            </select>
+          </label>
+          <label style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <input type="checkbox" name="reminders_enabled" defaultChecked={profile?.reminders_enabled ?? true} />
+            Reminders: 15 min before meetings, 1 hour before job steps, and at a task&apos;s reminder time
+          </label>
+          <p className="meta" style={{ whiteSpace: "normal" }}>Emails go to {profile?.email ?? "your sign-in email"}.</p>
+          <button>Save</button>
+        </form>
+      </section>
 
       <section className="card">
         <h2>Calendars</h2>

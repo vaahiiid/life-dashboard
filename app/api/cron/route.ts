@@ -1,0 +1,172 @@
+import { NextResponse, type NextRequest } from "next/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { syncCalendars } from "@/lib/calendar";
+import { addDays, formatDay, formatTime, londonLocalToIso, londonToday, TZ } from "@/lib/dates";
+import { esc, layout, section, sendEmail } from "@/lib/email";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+const MIN = 60_000;
+const MEETING_LEAD_MIN = 15; // email about 15 minutes before a meeting
+const JOB_LEAD_MIN = 60; // and 60 minutes before an interview or other job step
+const DIGEST_WINDOW_HOURS = 3; // morning email is only sent within 3 hours of the chosen time
+
+type Profile = { id: string; email: string | null; digest_hour: number; digest_enabled: boolean; reminders_enabled: boolean };
+
+function londonHour(now: Date) {
+  return Number(new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", hourCycle: "h23" }).format(now));
+}
+
+/** Records that a reminder was sent. Returns false if it was already recorded (so nothing is sent twice). */
+async function claim(db: SupabaseClient, userId: string, itemType: string, itemId: string, kind: string) {
+  const { error } = await db.from("reminders_sent").insert({ user_id: userId, item_type: itemType, item_id: itemId, kind });
+  return !error;
+}
+
+async function release(db: SupabaseClient, itemType: string, itemId: string, kind: string) {
+  await db.from("reminders_sent").delete().match({ item_type: itemType, item_id: itemId, kind });
+}
+
+function link(url: string | null, label: string) {
+  return url ? ` · <a href="${esc(url)}">${esc(label)}</a>` : "";
+}
+
+async function morningDigest(db: SupabaseClient, p: Profile, now: Date) {
+  const today = londonToday(now);
+  const kind = `digest-${today}`;
+  if (!(await claim(db, p.id, "digest", p.id, kind))) return;
+
+  const dayStart = londonLocalToIso(`${today}T00:00`)!;
+  const dayEnd = londonLocalToIso(`${addDays(today, 1)}T00:00`)!;
+  const soon = addDays(today, 3);
+  const [meetings, tasks, workouts, jobs, bills] = await Promise.all([
+    db.from("meetings").select("title,starts_at,join_link").eq("user_id", p.id).gte("starts_at", dayStart).lt("starts_at", dayEnd).order("starts_at"),
+    db.from("tasks").select("title,due_date,priority").eq("user_id", p.id).neq("status", "done").lte("due_date", today).order("due_date").order("priority"),
+    db.from("workouts").select("kind,notes,duration_min").eq("user_id", p.id).eq("day", today),
+    db.from("job_applications").select("company,role,next_step,next_step_at").eq("user_id", p.id).gte("next_step_at", dayStart).lt("next_step_at", londonLocalToIso(`${addDays(soon, 1)}T00:00`)!).order("next_step_at"),
+    db.from("money_items").select("name,amount_gbp,due_date").eq("user_id", p.id).eq("kind", "bill").eq("paid", false).gte("due_date", today).lte("due_date", soon).order("due_date"),
+  ]);
+
+  const seen = new Set<string>();
+  const meetingItems = (meetings.data ?? [])
+    .filter((m) => !seen.has(`${m.title}|${m.starts_at}`) && seen.add(`${m.title}|${m.starts_at}`))
+    .map((m) => `<strong>${formatTime(m.starts_at)}</strong> ${esc(m.title)}${link(m.join_link, "Join")}`);
+  const taskItems = (tasks.data ?? []).map(
+    (t) => `${esc(t.title)}${t.due_date && t.due_date < today ? ` <span style="color:#b91c1c">(overdue)</span>` : ""}`,
+  );
+  const KIND: Record<string, string> = { gym: "Gym", crossfit: "CrossFit", other: "Workout" };
+  const workoutItems = (workouts.data ?? []).map(
+    (w) => `${KIND[w.kind] ?? "Workout"}${w.notes ? `: ${esc(w.notes)}` : ""}${w.duration_min ? ` (${w.duration_min} min)` : ""}`,
+  );
+  const jobItems = (jobs.data ?? []).map(
+    (j) => `${esc(j.company)}, ${esc(j.role)}: ${esc(j.next_step || "next step")} · ${formatDay(londonToday(new Date(j.next_step_at!)))} ${formatTime(j.next_step_at!)}`,
+  );
+  const billItems = (bills.data ?? []).map((b) => `${esc(b.name)} £${Number(b.amount_gbp).toFixed(2)} · due ${formatDay(b.due_date!)}`);
+
+  const body =
+    section("Meetings today", meetingItems) +
+    section("Tasks due", taskItems) +
+    section("Workout", workoutItems) +
+    section("Job search, next 3 days", jobItems) +
+    section("Bills, next 3 days", billItems) ||
+    `<p>Nothing planned for today. A clear day.</p>`;
+
+  const ok = await sendEmail(p.email!, `Your day: ${formatDay(today)}`, layout(formatDay(today), body));
+  if (!ok) await release(db, "digest", p.id, kind);
+}
+
+async function reminders(db: SupabaseClient, p: Profile, now: Date) {
+  const nowIso = now.toISOString();
+  const lines: string[] = [];
+  const claimed: [string, string, string][] = [];
+
+  const { data: meetings } = await db
+    .from("meetings")
+    .select("id,title,starts_at,join_link")
+    .eq("user_id", p.id)
+    .gt("starts_at", nowIso)
+    .lte("starts_at", new Date(now.getTime() + (MEETING_LEAD_MIN + 5) * MIN).toISOString())
+    .order("starts_at");
+  const seen = new Set<string>();
+  for (const m of meetings ?? []) {
+    const key = `${m.title}|${m.starts_at}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (await claim(db, p.id, "meeting", m.id, "meeting-15m")) {
+      claimed.push(["meeting", m.id, "meeting-15m"]);
+      lines.push(`<strong>${formatTime(m.starts_at)}</strong> ${esc(m.title)}${link(m.join_link, "Join")}`);
+    }
+  }
+
+  const { data: jobs } = await db
+    .from("job_applications")
+    .select("id,company,role,next_step,next_step_at")
+    .eq("user_id", p.id)
+    .gt("next_step_at", nowIso)
+    .lte("next_step_at", new Date(now.getTime() + (JOB_LEAD_MIN + 5) * MIN).toISOString());
+  for (const j of jobs ?? []) {
+    const kind = `job-${j.next_step_at}`; // a new date/time gets its own reminder
+    if (await claim(db, p.id, "job", j.id, kind)) {
+      claimed.push(["job", j.id, kind]);
+      lines.push(`<strong>${formatTime(j.next_step_at!)}</strong> ${esc(j.company)}, ${esc(j.role)}: ${esc(j.next_step || "next step")}`);
+    }
+  }
+
+  const { data: tasks } = await db
+    .from("tasks")
+    .select("id,title,remind_at")
+    .eq("user_id", p.id)
+    .neq("status", "done")
+    .gt("remind_at", new Date(now.getTime() - 30 * MIN).toISOString())
+    .lte("remind_at", new Date(now.getTime() + 5 * MIN).toISOString());
+  for (const t of tasks ?? []) {
+    const kind = `task-${t.remind_at}`;
+    if (await claim(db, p.id, "task", t.id, kind)) {
+      claimed.push(["task", t.id, kind]);
+      lines.push(`Task: ${esc(t.title)}`);
+    }
+  }
+
+  if (!lines.length) return;
+  const subject = lines.length === 1 ? `Reminder: ${lines[0].replace(/<[^>]+>/g, "").replace(/&amp;/g, "&")}` : `${lines.length} reminders`;
+  const ok = await sendEmail(p.email!, subject.slice(0, 120), layout("Coming up", section("Soon", lines)));
+  if (!ok) for (const [a, b, c] of claimed) await release(db, a, b, c);
+}
+
+export async function POST(request: NextRequest) {
+  const token = request.headers.get("x-cron-token") ?? "";
+  if (!/^[0-9a-f-]{36}$/i.test(token)) return NextResponse.json({ error: "unauthorised" }, { status: 401 });
+
+  const db = createAdminClient();
+  // One-time token: valid only if the database created it in the last 10 minutes. Used once.
+  const { data: used } = await db
+    .from("cron_tokens")
+    .delete()
+    .eq("token", token)
+    .gte("created_at", new Date(Date.now() - 10 * MIN).toISOString())
+    .select("token");
+  if (!used?.length) return NextResponse.json({ error: "unauthorised" }, { status: 401 });
+
+  const now = new Date();
+  const hour = londonHour(now);
+  const { data: profiles } = await db
+    .from("profiles")
+    .select("id,email,digest_hour,digest_enabled,reminders_enabled");
+
+  const results = await Promise.allSettled(
+    ((profiles ?? []) as Profile[])
+      .filter((p) => p.email)
+      .map(async (p) => {
+        await syncCalendars(db, p.id).catch((e) => console.error("sync", p.id, e));
+        if (p.digest_enabled && hour >= p.digest_hour && hour < p.digest_hour + DIGEST_WINDOW_HOURS) {
+          await morningDigest(db, p, now);
+        }
+        if (p.reminders_enabled) await reminders(db, p, now);
+      }),
+  );
+  const failed = results.filter((r) => r.status === "rejected");
+  failed.forEach((r) => console.error("cron user failed", (r as PromiseRejectedResult).reason));
+  return NextResponse.json({ users: results.length, failed: failed.length });
+}

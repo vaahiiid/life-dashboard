@@ -35,7 +35,8 @@ export async function syncCalendars(
 ) {
   const { data: feeds } = await supabase
     .from("calendar_feeds")
-    .select("id,ics_url,last_synced_at");
+    .select("id,ics_url,last_synced_at")
+    .eq("user_id", userId); // explicit, so the server-side reminder job never mixes users
   const staleBefore = Date.now() - STALE_MINUTES * 60_000;
   const due = ((feeds ?? []) as Feed[]).filter(
     (f) => opts.force || !f.last_synced_at || new Date(f.last_synced_at).getTime() < staleBefore,
