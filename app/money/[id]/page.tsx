@@ -9,11 +9,13 @@ export const dynamic = "force-dynamic";
 export default async function EditMoneyPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await createClient();
-  const [{ data: i }, { data: goals }] = await Promise.all([
-    supabase.from("money_items").select("id,name,kind,amount_gbp,due_date,repeats,paid,notes,goal_id").eq("id", id).maybeSingle(),
+  const [{ data: i }, { data: srcRows }, { data: goals }] = await Promise.all([
+    supabase.from("money_items").select("id,name,kind,amount_gbp,due_date,repeats,paid,notes,source,goal_id").eq("id", id).maybeSingle(),
+    supabase.from("money_items").select("source").not("source", "is", null),
     supabase.from("goals").select("id,title").is("done_at", null).order("created_at"),
   ]);
   if (!i) notFound();
+  const sources = [...new Set((srcRows ?? []).map((r) => r.source as string))].sort();
 
   return (
     <>
@@ -54,6 +56,15 @@ export default async function EditMoneyPage({ params }: { params: Promise<{ id: 
               </select>
             </label>
           </div>
+          <label>
+            Source (business or category, optional)
+            <input name="source" list="sources" defaultValue={i.source ?? ""} placeholder="e.g. Universitio, AskiMate, Salary" maxLength={40} />
+            <datalist id="sources">
+              {sources.map((s) => (
+                <option key={s} value={s} />
+              ))}
+            </datalist>
+          </label>
           <label>
             Linked goal (optional)
             <select name="goal_id" defaultValue={i.goal_id ?? ""}>

@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 const REPEAT_LABELS: Record<string, string> = { none: "", monthly: "monthly", yearly: "yearly" };
 
-type Item = { id: string; name: string; kind: string; amount_gbp: number; due_date: string | null; repeats: string; paid: boolean };
+type Item = { id: string; name: string; kind: string; amount_gbp: number; due_date: string | null; repeats: string; paid: boolean; source: string | null };
 
 export default async function MoneyPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
   const { month: m } = await searchParams;
@@ -19,12 +19,29 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
   const monthName = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${start}T12:00:00Z`));
 
   const supabase = await createClient();
-  const [{ data: inMonth }, { data: overdue }, { data: undated }] = await Promise.all([
-    supabase.from("money_items").select("id,name,kind,amount_gbp,due_date,repeats,paid").gte("due_date", start).lt("due_date", end).order("due_date"),
-    supabase.from("money_items").select("id,name,kind,amount_gbp,due_date,repeats,paid").eq("paid", false).lt("due_date", today).lt("due_date", start).order("due_date"),
-    supabase.from("money_items").select("id,name,kind,amount_gbp,due_date,repeats,paid").is("due_date", null).order("created_at"),
+  const sixAgo = addMonths(start, -5);
+  const [{ data: inMonth }, { data: overdue }, { data: undated }, { data: history }] = await Promise.all([
+    supabase.from("money_items").select("id,name,kind,amount_gbp,due_date,repeats,paid,source").gte("due_date", start).lt("due_date", end).order("due_date"),
+    supabase.from("money_items").select("id,name,kind,amount_gbp,due_date,repeats,paid,source").eq("paid", false).lt("due_date", today).lt("due_date", start).order("due_date"),
+    supabase.from("money_items").select("id,name,kind,amount_gbp,due_date,repeats,paid,source").is("due_date", null).order("created_at"),
+    supabase.from("money_items").select("source,amount_gbp,due_date").eq("kind", "income").gte("due_date", sixAgo).lt("due_date", end),
   ]);
+  // Revenue by source: the 6 months ending with the month on screen.
+  const months = Array.from({ length: 6 }, (_, k) => addMonths(sixAgo, k).slice(0, 7));
+  const bySource = new Map<string, number[]>();
+  for (const h of history ?? []) {
+    const key = h.source || "Other";
+    const idx = months.indexOf(h.due_date!.slice(0, 7));
+    if (idx < 0) continue;
+    const arr = bySource.get(key) ?? Array(6).fill(0);
+    arr[idx] += Number(h.amount_gbp);
+    bySource.set(key, arr);
+  }
+  const sources = [...bySource.entries()].sort((a, b) => b[1].reduce((x, y) => x + y, 0) - a[1].reduce((x, y) => x + y, 0));
+  const monthTotals = months.map((_, k) => sources.reduce((a, [, arr]) => a + arr[k], 0));
+  const shortMonth = (ym: string) => new Intl.DateTimeFormat("en-GB", { month: "short", timeZone: "UTC" }).format(new Date(`${ym}-15T12:00:00Z`));
   const items = (inMonth ?? []) as Item[];
+  const allSources = [...new Set([...(history ?? []).map((h) => h.source), ...items.map((i) => i.source)].filter(Boolean) as string[])].sort();
   const sum = (list: Item[]) => list.reduce((a, b) => a + Number(b.amount_gbp), 0);
   const income = items.filter((i) => i.kind === "income");
   const bills = items.filter((i) => i.kind === "bill");
@@ -45,6 +62,7 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
         <span className="meta">
           {i.due_date ? formatShortDate(i.due_date) : "No date"}
           {REPEAT_LABELS[i.repeats] ? ` · ${REPEAT_LABELS[i.repeats]}` : ""}
+          {i.source ? ` · ${i.source}` : ""}
           {i.due_date && !i.paid && i.due_date < today && i.kind === "bill" ? " · overdue" : ""}
         </span>
       </Link>
@@ -84,6 +102,39 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
         </p>
       </section>
 
+      {sources.length > 0 && (
+        <section className="card" style={{ overflowX: "auto" }}>
+          <h2>Revenue by source, last 6 months</h2>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: ".9rem" }}>
+            <thead>
+              <tr>
+                <th style={{ textAlign: "left" }}></th>
+                {months.map((ym) => (
+                  <th key={ym} style={{ textAlign: "right", fontWeight: ym === month ? 700 : 500, color: "var(--muted)" }}>{shortMonth(ym)}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {sources.map(([name, arr]) => (
+                <tr key={name} style={{ borderTop: "1px solid var(--line)" }}>
+                  <td>{name}</td>
+                  {arr.map((v, k) => (
+                    <td key={k} style={{ textAlign: "right", fontWeight: months[k] === month ? 700 : 400 }}>{v ? gbp(v).replace(".00", "") : "–"}</td>
+                  ))}
+                </tr>
+              ))}
+              <tr style={{ borderTop: "2px solid var(--line)" }}>
+                <td><strong>Total</strong></td>
+                {monthTotals.map((v, k) => (
+                  <td key={k} style={{ textAlign: "right" }}><strong>{v ? gbp(v).replace(".00", "") : "–"}</strong></td>
+                ))}
+              </tr>
+            </tbody>
+          </table>
+          <p className="meta" style={{ marginTop: 6, whiteSpace: "normal" }}>Income items only. Set the source when you add or edit an item.</p>
+        </section>
+      )}
+
       {(overdue ?? []).length > 0 && (
         <section className="card" style={{ borderColor: "#dc2626" }}>
           <h2>Overdue from earlier months</h2>
@@ -122,6 +173,12 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
           </select>
           <input name="name" placeholder="e.g. Rent, Salary, Phone" required style={{ flex: "1 1 140px" }} />
           <input name="amount_gbp" inputMode="decimal" placeholder="£" required style={{ width: 90 }} />
+          <input name="source" list="sources" placeholder="Source (optional)" maxLength={40} style={{ width: 150 }} />
+          <datalist id="sources">
+            {allSources.map((x) => (
+              <option key={x} value={x} />
+            ))}
+          </datalist>
           <input name="due_date" type="date" defaultValue={month === today.slice(0, 7) ? today : start} />
           <select name="repeats" defaultValue="none">
             <option value="none">Once</option>

@@ -24,6 +24,7 @@ function fields(fd: FormData) {
     due_date: date(fd, "due_date"),
     repeats: REPEATS.includes(repeats) ? repeats : "none",
     notes: str(fd, "notes") || null,
+    source: str(fd, "source").slice(0, 40) || null,
     goal_id: uuidOrNull(fd, "goal_id"),
   };
 }
@@ -53,7 +54,7 @@ export async function markPaid(fd: FormData) {
   const supabase = await createClient();
   const { data: item } = await supabase
     .from("money_items")
-    .select("name,kind,amount_gbp,due_date,repeats,notes,goal_id,paid")
+    .select("name,kind,amount_gbp,due_date,repeats,notes,source,goal_id,paid")
     .eq("id", id)
     .maybeSingle();
   if (!item || item.paid) return;
