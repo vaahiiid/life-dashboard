@@ -13,7 +13,8 @@ export async function addFeed(formData: FormData) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return;
-  await supabase.from("calendar_feeds").insert({ name, ics_url: url });
+  const { data: existing } = await supabase.from("calendar_feeds").select("id").eq("ics_url", url).limit(1);
+  if (!existing?.length) await supabase.from("calendar_feeds").insert({ name, ics_url: url });
   await syncCalendars(supabase, user.id, { force: true });
   revalidatePath("/settings");
   revalidatePath("/");

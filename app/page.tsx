@@ -50,9 +50,15 @@ export default async function TodayPage() {
       .order("due_date"),
   ]);
 
-  const todaysMeetings = (meetings.data ?? []).filter(
-    (m) => londonToday(new Date(m.starts_at)) === today,
-  );
+  // Same event can arrive from two connected calendars (e.g. an invite you also accepted): show it once.
+  const seen = new Set<string>();
+  const todaysMeetings = (meetings.data ?? []).filter((m) => {
+    if (londonToday(new Date(m.starts_at)) !== today) return false;
+    const key = `${m.title}|${m.starts_at}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 
   return (
     <>
