@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Eye, EyeOff, Loader2, Mail } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { createEmailClient, finishUrl } from "@/lib/supabase/email-client";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -18,7 +19,7 @@ export function AuthCard({ initialMode = "signin", initialError = "" }: { initia
   const [error, setError] = useState(initialError);
   const [done, setDone] = useState("");
 
-  const redirect = () => `${window.location.origin}/auth/callback`;
+  const redirect = () => finishUrl();
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -34,16 +35,17 @@ export function AuthCard({ initialMode = "signin", initialError = "" }: { initia
       }
       if (mode === "signup") {
         if (password.length < 8) throw new Error("Use at least 8 characters for your password.");
-        const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: redirect() } });
+        const { data, error } = await createEmailClient().auth.signUp({ email, password, options: { emailRedirectTo: redirect() } });
         if (error) throw error;
         if (data.session) {
+          await supabase.auth.setSession({ access_token: data.session.access_token, refresh_token: data.session.refresh_token });
           window.location.assign("/");
           return;
         }
         setDone("Almost there. We've emailed you a link to confirm your address. Open it and you're in.");
       }
       if (mode === "link") {
-        const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: redirect(), shouldCreateUser: true } });
+        const { error } = await createEmailClient().auth.signInWithOtp({ email, options: { emailRedirectTo: redirect(), shouldCreateUser: true } });
         if (error) throw error;
         setDone("Check your email for a sign-in link. It works for new and existing accounts.");
       }

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ArrowLeft, KeyRound, Loader2, Mail } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { createEmailClient, finishUrl } from "@/lib/supabase/email-client";
 import { Button } from "@/components/ui/button";
 
 export default function ForgotPage() {
@@ -16,9 +16,7 @@ export default function ForgotPage() {
     e.preventDefault();
     setBusy(true);
     setError("");
-    // Remember (on this device, for 1 hour) to open the "new password" page after the email link.
-    document.cookie = "ld_next=/reset-password; path=/; max-age=3600; samesite=lax; secure";
-    const { error } = await createClient().auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/auth/callback` });
+    const { error } = await createEmailClient().auth.resetPasswordForEmail(email, { redirectTo: finishUrl("/reset-password") });
     setBusy(false);
     if (error) setError(error.message);
     else setSent(true);
