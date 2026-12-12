@@ -4,19 +4,21 @@ import Link, { useLinkStatus } from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import {
-  BookOpen, Briefcase, CheckSquare, Dumbbell, Cake, Flame, GlassWater, Home, Utensils, LogOut, Settings, ShoppingCart, Target, Wallet,
+  BookOpen, Briefcase, CheckSquare, Inbox, Landmark, Dumbbell, Cake, Flame, GlassWater, Home, Utensils, LogOut, Settings, ShoppingCart, Target, Wallet,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const LINKS = [
   { href: "/", label: "Today", icon: Home, color: "var(--c-work)" },
   { href: "/tasks", label: "Tasks", icon: CheckSquare, color: "var(--c-work)" },
+  { href: "/inbox", label: "Inbox", icon: Inbox, color: "#465fff" },
   { href: "/jobs", label: "Jobs", icon: Briefcase, color: "var(--c-jobs)" },
   { href: "/workouts", label: "Gym", icon: Dumbbell, color: "var(--c-health)" },
   { href: "/food", label: "Calories", icon: Utensils, color: "#12b76a" },
   { href: "/drinks", label: "Drinks", icon: GlassWater, color: "#0ba5ec" },
   { href: "/habits", label: "Habits", icon: Flame, color: "var(--c-habits)" },
   { href: "/money", label: "Money", icon: Wallet, color: "var(--c-money)" },
+  { href: "/bank", label: "Bank", icon: Landmark, color: "var(--c-money)" },
   { href: "/shopping", label: "Shopping", icon: ShoppingCart, color: "var(--c-shopping)" },
   { href: "/events", label: "Birthdays", icon: Cake, color: "#ee46bc" },
   { href: "/goals", label: "Goals", icon: Target, color: "var(--c-personal)" },
@@ -84,14 +86,15 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <span className="flex size-7 items-center justify-center rounded-lg bg-primary text-primary-foreground"><CheckSquare className="size-4" /></span>
             <span className="hidden font-semibold min-[420px]:inline">Life</span>
           </Link>
-          <div className="flex items-center gap-1">
-            {LINKS.filter((l) => !PHONE.includes(l.href) && l.href !== "/jobs").map(({ href, label, icon: Icon }) => (
-              <Link key={href} href={href} onClick={() => setTapped(href)} aria-label={label} className={cn("nav-item flex size-10 items-center justify-center rounded-lg", active(path, href) ? "bg-secondary text-secondary-foreground" : "text-muted-foreground")}>
+          <div className="no-scrollbar flex min-w-0 items-center gap-0.5 overflow-x-auto">
+            {/* Bank is reached from Money on a phone, to keep this row short. */}
+            {LINKS.filter((l) => !PHONE.includes(l.href) && l.href !== "/jobs" && l.href !== "/bank").map(({ href, label, icon: Icon }) => (
+              <Link key={href} href={href} onClick={() => setTapped(href)} aria-label={label} className={cn("nav-item flex size-10 shrink-0 items-center justify-center rounded-lg", active(path, href) ? "bg-secondary text-secondary-foreground" : "text-muted-foreground")}>
                 <Icon className="size-5" />
                 <Pending />
               </Link>
             ))}
-            <Link href="/jobs" onClick={() => setTapped("/jobs")} aria-label="Jobs" className={cn("nav-item flex size-10 items-center justify-center rounded-lg", active(path, "/jobs") ? "bg-secondary text-secondary-foreground" : "text-muted-foreground")}>
+            <Link href="/jobs" onClick={() => setTapped("/jobs")} aria-label="Jobs" className={cn("nav-item flex size-10 shrink-0 items-center justify-center rounded-lg", active(path, "/jobs") ? "bg-secondary text-secondary-foreground" : "text-muted-foreground")}>
               <Briefcase className="size-5" />
               <Pending />
             </Link>

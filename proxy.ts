@@ -31,8 +31,8 @@ export async function proxy(request: NextRequest) {
   const user = data?.claims?.sub ? { id: data.claims.sub } : null;
 
   const path = request.nextUrl.pathname;
-  // /api/cron is called by the database scheduler, not a browser; it checks its own one-time token.
-  const isPublic = path.startsWith("/login") || path.startsWith("/forgot") || path.startsWith("/auth") || path.startsWith("/api/cron");
+  // /api/cron (database scheduler) and /api/inbox (the Gmail script) are not browsers; each checks its own token.
+  const isPublic = path.startsWith("/login") || path.startsWith("/forgot") || path.startsWith("/auth") || path.startsWith("/api/cron") || path.startsWith("/api/inbox");
   // Signed in and opening the sign-in page: go straight to Today.
   if (user && (path === "/login" || path === "/forgot")) {
     const url = request.nextUrl.clone();

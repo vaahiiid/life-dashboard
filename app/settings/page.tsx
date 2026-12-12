@@ -2,6 +2,8 @@ import { createClient } from "@/lib/supabase/server";
 import { addFeed, removeFeed, saveEmailSettings, sendTestEmails, syncNow } from "./actions";
 import { Nav } from "../nav";
 import { NewPasswordForm } from "../reset-password/form";
+import { GmailConnect } from "./gmail-connect";
+import { disconnectGmail } from "../inbox/actions";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +19,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const { data: feeds } = await supabase
     .from("calendar_feeds")
     .select("id,name,last_synced_at,last_error")
+    .eq("kind", "ics")
     .order("created_at");
   const { count } = await supabase
     .from("meetings")
@@ -26,6 +29,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     .from("profiles")
     .select("email,display_name,digest_hour,digest_enabled,reminders_enabled,recap_enabled,recap_hour")
     .maybeSingle();
+  const { data: gmail } = await supabase.from("inbox_tokens").select("created_at,last_used_at").maybeSingle();
 
   return (
     <>
@@ -125,6 +129,28 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           <button>Connect calendar</button>
         </form>
       </section>
+      <section className="card" id="gmail">
+        <h2>Gmail</h2>
+        <p className="meta" style={{ whiteSpace: "normal", marginBottom: 10 }}>
+          A small script in your own Google account checks Gmail every 5 minutes. Meeting invites (Teams, Zoom, Google Meet) go
+          into your calendar here with the join link and reminders. Bills, interviews and job emails go to your <a href="/inbox">Inbox</a>,
+          where one tap adds them to Money, Tasks or Jobs. Nothing else is read, and no one else can see it.
+        </p>
+        {gmail && (
+          <div className="row-between" style={{ marginBottom: 10 }}>
+            <span>
+              <strong style={{ color: gmail.last_used_at ? "#16a34a" : "#b54708" }}>{gmail.last_used_at ? "Connected" : "Waiting for the script"}</strong>
+              <br />
+              <span className="meta">{gmail.last_used_at ? `Last check ${ago(gmail.last_used_at)}` : "Paste the script and run setup (steps below)."}</span>
+            </span>
+            <form action={disconnectGmail}>
+              <button className="link">Turn off</button>
+            </form>
+          </div>
+        )}
+        <GmailConnect connected={!!gmail} />
+      </section>
+
       <section className="card">
         <h2>Put it on your phone</h2>
         <p style={{ margin: "0 0 6px" }}>

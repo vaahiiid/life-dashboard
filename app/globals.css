@@ -208,3 +208,7 @@ label.text-xs.flex { display: flex; }
 .event-hero { text-align: center; background: linear-gradient(135deg, color-mix(in srgb, #ee46bc 12%, var(--card)), color-mix(in srgb, #7a5af8 12%, var(--card))); }
 /* Any plain field label: text above its box (checkbox labels stay in a row) */
 main label:not([class]):has(> input:not([type="checkbox"]), > select, > textarea) { display: grid; gap: 4px; font-size: .875rem; font-weight: 500; color: var(--muted-foreground); }
+
+/* Rows that scroll sideways without showing a bar (phone header icons). */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }

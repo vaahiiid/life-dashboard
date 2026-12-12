@@ -36,7 +36,8 @@ export async function syncCalendars(
   const { data: feeds } = await supabase
     .from("calendar_feeds")
     .select("id,ics_url,last_synced_at")
-    .eq("user_id", userId); // explicit, so the server-side reminder job never mixes users
+    .eq("user_id", userId) // explicit, so the server-side reminder job never mixes users
+    .eq("kind", "ics"); // invites that came by email have no link to fetch
   const staleBefore = Date.now() - STALE_MINUTES * 60_000;
   const due = ((feeds ?? []) as Feed[]).filter(
     (f) => opts.force || !f.last_synced_at || new Date(f.last_synced_at).getTime() < staleBefore,
@@ -96,6 +97,14 @@ async function syncFeed(supabase: SupabaseClient, userId: string, feed: Feed) {
       .gte("starts_at", from.toISOString());
     if (rows.length) {
       await supabase.from("meetings").upsert(rows, { onConflict: "feed_id,source_uid,starts_at" });
+      // A meeting that also came in by email is now on the real calendar: drop the email copy.
+      const { data: emailFeeds } = await supabase.from("calendar_feeds").select("id").eq("user_id", userId).eq("kind", "email");
+      if (emailFeeds?.length) {
+        const uids = new Set(rows.map((r) => String(r.source_uid)));
+        const { data: copies } = await supabase.from("meetings").select("id,source_uid").in("feed_id", emailFeeds.map((f) => f.id));
+        const dupes = (copies ?? []).filter((c) => uids.has(c.source_uid)).map((c) => c.id);
+        if (dupes.length) await supabase.from("meetings").delete().in("id", dupes);
+      }
     }
     await supabase
       .from("calendar_feeds")

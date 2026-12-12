@@ -22,7 +22,7 @@ export async function loadInsights(supabase: SupabaseClient, now = new Date()) {
   const tomorrowStart = londonLocalToIso(`${addDays(today, 1)}T00:00`)!;
   const in48h = new Date(now.getTime() + 48 * 3600_000).toISOString();
 
-  const [profile, tasksOpen, tasksDoneWeek, tasksDoneYesterday, workoutsWeek, habits, checks, jobs, bills, learning, meetings] = await Promise.all([
+  const [profile, tasksOpen, tasksDoneWeek, tasksDoneYesterday, workoutsWeek, habits, checks, jobs, bills, learning, meetings, inbox] = await Promise.all([
     supabase.from("profiles").select("display_name").maybeSingle(),
     supabase.from("tasks").select("id,title,area,due_date,priority").neq("status", "done").order("priority").order("due_date"),
     supabase.from("tasks").select("id,done_at").eq("status", "done").gte("done_at", londonLocalToIso(`${monday}T00:00`)!),
@@ -34,6 +34,7 @@ export async function loadInsights(supabase: SupabaseClient, now = new Date()) {
     supabase.from("money_items").select("id,name,amount_gbp,due_date,paid").eq("kind", "bill").gte("due_date", addDays(monthStart, -60)).lte("due_date", addDays(today, 7)),
     supabase.from("learning_items").select("id,title,progress_pct,next_session").eq("done", false),
     supabase.from("meetings").select("id,title,starts_at,ends_at,join_link").gte("starts_at", dayStart).lt("starts_at", tomorrowStart).order("starts_at"),
+    supabase.from("inbox_items").select("id", { count: "exact", head: true }).eq("status", "new"),
   ]);
 
   const name = profile.data?.display_name?.trim() || null;
@@ -119,6 +120,7 @@ export async function loadInsights(supabase: SupabaseClient, now = new Date()) {
 
   // Heads up: things that are about to slip, each with one action.
   const nudges: Nudge[] = [];
+  if (inbox.count) nudges.push({ text: `${inbox.count} new email${inbox.count > 1 ? "s" : ""} to act on (bills, jobs)`, action: "Open", href: "/inbox", tone: "info" });
   if (overdue.length) nudges.push({ text: `${overdue.length} overdue task${overdue.length > 1 ? "s" : ""}`, action: "Review", href: "/tasks", tone: "warn" });
   for (const bill of billsDueSoon.slice(0, 2)) nudges.push({ text: `${bill.name} £${Number(bill.amount_gbp).toFixed(0)} due ${bill.due_date! < today ? "(overdue)" : bill.due_date === today ? "today" : "soon"}`, action: "Pay", href: `/money/${bill.id}`, tone: "warn" });
   for (const j of jobSoon.slice(0, 2)) nudges.push({ text: `${j.company}: ${j.next_step || "next step"} within 48h`, action: "Prepare", href: `/jobs/${j.id}`, tone: "info" });
