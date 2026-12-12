@@ -206,3 +206,5 @@ label.text-xs.flex { display: flex; }
 .event-chip.soon { background: color-mix(in srgb, #ee46bc 15%, transparent); color: #c11574; }
 .event-chip.today { background: linear-gradient(90deg, #ee46bc, #7a5af8); color: #fff; animation: pop .6s ease both; }
 .event-hero { text-align: center; background: linear-gradient(135deg, color-mix(in srgb, #ee46bc 12%, var(--card)), color-mix(in srgb, #7a5af8 12%, var(--card))); }
+/* Any plain field label: text above its box (checkbox labels stay in a row) */
+main label:not([class]):has(> input:not([type="checkbox"]), > select, > textarea) { display: grid; gap: 4px; font-size: .875rem; font-weight: 500; color: var(--muted-foreground); }
