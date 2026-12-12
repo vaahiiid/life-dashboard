@@ -212,3 +212,24 @@ main label:not([class]):has(> input:not([type="checkbox"]), > select, > textarea
 /* Rows that scroll sideways without showing a bar (phone header icons). */
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* Insights charts */
+.trend svg { display: block; overflow: visible; }
+.trend-bar rect:nth-child(2) { transform-box: fill-box; transform-origin: bottom; animation: grow-y .6s cubic-bezier(.2,.8,.2,1) both; transition: opacity .15s; }
+.trend svg:hover .trend-bar rect:nth-child(2) { opacity: .45; }
+.trend svg .trend-bar:hover rect:nth-child(2) { opacity: 1; }
+.trend-axis { display: grid; font-size: 11px; color: var(--muted-foreground); text-align: center; margin-top: 2px; }
+.trend-axis span { white-space: nowrap; overflow: visible; }
+.trend-scale { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted-foreground); margin-top: 4px; }
+.stat-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+.stat { border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: var(--card); }
+.stat .k { font-size: 12px; color: var(--muted-foreground); }
+.stat .v { font-size: 1.35rem; font-weight: 700; line-height: 1.2; margin-top: 2px; }
+.stat .d { font-size: 12px; margin-top: 2px; color: var(--muted-foreground); }
+.stat .d b.up { color: #16a34a; }
+.stat .d b.down { color: #dc2626; }
+@media (prefers-reduced-motion: reduce) { .trend-bar rect:nth-child(2) { animation: none; } }
+.ins-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.ins-table th { text-align: right; font-weight: 600; color: var(--muted-foreground); padding: 6px 8px; white-space: nowrap; }
+.ins-table td { text-align: right; padding: 6px 8px; border-top: 1px solid var(--line); white-space: nowrap; }
+.ins-table th:first-child, .ins-table td:first-child { text-align: left; }

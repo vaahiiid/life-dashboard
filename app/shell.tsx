@@ -4,13 +4,14 @@ import Link, { useLinkStatus } from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import {
-  BookOpen, Briefcase, CheckSquare, Inbox, Landmark, Dumbbell, Cake, Flame, GlassWater, Home, Utensils, LogOut, Settings, ShoppingCart, Target, Wallet,
+  BarChart3, BookOpen, Briefcase, CheckSquare, Inbox, Landmark, Dumbbell, Cake, Flame, GlassWater, Home, Utensils, LogOut, Settings, ShoppingCart, Target, Wallet,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const LINKS = [
   { href: "/", label: "Today", icon: Home, color: "var(--c-work)" },
   { href: "/tasks", label: "Tasks", icon: CheckSquare, color: "var(--c-work)" },
+  { href: "/insights", label: "Insights", icon: BarChart3, color: "#7a5af8" },
   { href: "/inbox", label: "Inbox", icon: Inbox, color: "#465fff" },
   { href: "/jobs", label: "Jobs", icon: Briefcase, color: "var(--c-jobs)" },
   { href: "/workouts", label: "Gym", icon: Dumbbell, color: "var(--c-health)" },
