@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { addDays, formatShortDate, londonToday } from "@/lib/dates";
-import { addWorkout, copyLastWeek, deleteWorkout, toggleWorkout } from "./actions";
+import { addWorkout, copyLastWeek, deleteWorkout, fillWeekFromPlan, toggleWorkout } from "./actions";
 import { Nav } from "../nav";
 
 export const dynamic = "force-dynamic";
@@ -45,9 +45,12 @@ export default async function WorkoutsPage({ searchParams }: { searchParams: Pro
         </span>
       </div>
 
-      <p className="meta">
-        {done} of {planned} sessions done this week
-      </p>
+      <div className="row-between">
+        <p className="meta">
+          {done} of {planned} sessions done this week
+        </p>
+        <Link href="/workouts/plan">My weekly plan</Link>
+      </div>
 
       {days.map((day) => {
         const list = workouts.filter((x) => x.day === day);
@@ -75,6 +78,7 @@ export default async function WorkoutsPage({ searchParams }: { searchParams: Pro
                       {x.notes ? `: ${x.notes}` : ""}
                     </span>
                     {x.duration_min && <span className="meta">{x.duration_min} min</span>}
+                    <Link className="meta" href={`/workouts/${x.id}`}>Edit</Link>
                     <form action={deleteWorkout}>
                       <input type="hidden" name="id" value={x.id} />
                       <button className="link" aria-label="Delete">✕</button>
@@ -104,10 +108,16 @@ export default async function WorkoutsPage({ searchParams }: { searchParams: Pro
           <input name="duration_min" type="number" min="5" step="5" placeholder="min" style={{ width: 80 }} />
           <button>Add</button>
         </form>
-        <form action={copyLastWeek} style={{ marginTop: 10 }}>
-          <input type="hidden" name="week" value={week} />
-          <button className="link">Copy last week&apos;s plan into this week</button>
-        </form>
+        <div className="row" style={{ marginTop: 10, gap: 16 }}>
+          <form action={fillWeekFromPlan}>
+            <input type="hidden" name="week" value={week} />
+            <button className="link">Fill this week from my weekly plan</button>
+          </form>
+          <form action={copyLastWeek}>
+            <input type="hidden" name="week" value={week} />
+            <button className="link">Copy last week into this week</button>
+          </form>
+        </div>
       </section>
     </>
   );
