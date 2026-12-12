@@ -124,6 +124,15 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           <button>Connect calendar</button>
         </form>
       </section>
+      <section className="card">
+        <h2>Put it on your phone</h2>
+        <p style={{ margin: "0 0 6px" }}>
+          <strong>iPhone:</strong> open this site in Safari, tap the Share button, then &quot;Add to Home Screen&quot;.
+        </p>
+        <p style={{ margin: 0 }}>
+          <strong>Android:</strong> open it in Chrome, tap the ⋮ menu, then &quot;Install app&quot; or &quot;Add to Home screen&quot;.
+        </p>
+      </section>
     </>
   );
 }

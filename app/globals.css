@@ -25,7 +25,7 @@ body {
   color: var(--text);
   font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
-.container { max-width: 720px; margin: 0 auto; padding: 16px; }
+.container { max-width: 720px; margin: 0 auto; padding: 16px; padding-top: max(16px, env(safe-area-inset-top)); padding-bottom: max(24px, env(safe-area-inset-bottom)); padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
 header.top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 h1 { font-size: 1.5rem; margin: 8px 0 16px; }
 h2 { font-size: 1rem; margin: 0 0 8px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
@@ -61,3 +61,21 @@ a.title { color: var(--text); text-decoration: none; }
 
 button.chip { background: none; cursor: pointer; font: inherit; font-size: .85rem; }
 button.chip.on { background: var(--accent); color: #fff; }
+
+/* Navigation stays at the top while scrolling. */
+nav.nav { position: sticky; top: 0; z-index: 10; background: var(--bg); padding: 8px 0; margin-top: 0; }
+
+/* Phones */
+@media (max-width: 560px) {
+  .container { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
+  nav.nav { flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; scrollbar-width: none; -webkit-overflow-scrolling: touch; gap: 18px; }
+  nav.nav::-webkit-scrollbar { display: none; }
+  nav.nav form { margin-left: 8px !important; }
+  h1 { font-size: 1.3rem; margin: 6px 0 12px; }
+  .card { padding: 12px; border-radius: 10px; }
+  .meta { white-space: normal; }
+  button.tick { width: 34px; height: 34px; flex: none; }
+  form.row > input, form.row > select { flex: 1 1 120px; min-width: 0; }
+  form.row > button { flex: 1 1 100%; }
+  input, select, textarea { font-size: 16px; } /* stops iPhone zooming into fields */
+}
