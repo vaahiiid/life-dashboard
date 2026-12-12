@@ -6,7 +6,7 @@ const REMIND = [[0, "On the day only"], [1, "1 day before"], [2, "2 days before"
 export function EventFields({ e }: { e?: EventRow }) {
   return (
     <div className="grid gap-3">
-      <label>What is it?<input name="title" defaultValue={e?.title} placeholder="e.g. Sara's birthday" required /></label>
+      <label className="grid gap-1 text-sm font-medium">What is it?<input name="title" defaultValue={e?.title} placeholder="e.g. Sara's birthday" required /></label>
       <div className="flex flex-wrap gap-2">
         <label className="text-xs">Type
           <select name="kind" defaultValue={e?.kind ?? "birthday"}>
@@ -29,7 +29,7 @@ export function EventFields({ e }: { e?: EventRow }) {
           <select name="remind_days" defaultValue={String(e?.remind_days ?? 7)}>{REMIND.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
         </label>
       </div>
-      <label>Notes or gift ideas<textarea name="notes" defaultValue={e?.notes ?? ""} rows={2} placeholder="e.g. likes books, call in the morning" /></label>
+      <label className="grid gap-1 text-sm font-medium">Notes or gift ideas<textarea name="notes" defaultValue={e?.notes ?? ""} rows={2} placeholder="e.g. likes books, call in the morning" /></label>
       <p className="meta" style={{ whiteSpace: "normal" }}>Add the birth year to see their age. You'll get a reminder by email before the date and on the day.</p>
     </div>
   );
