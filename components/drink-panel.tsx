@@ -7,14 +7,14 @@ import { cn } from "@/lib/utils";
 type T = { id: string; name: string; emoji: string; ml: number; water_pct: number; caffeine_mg: number };
 
 function litres(ml: number) {
-  return ml >= 1000 ? `${(ml / 1000).toFixed(ml % 1000 ? 2 : 1).replace(/0$/, "")} L` : `${ml} ml`;
+  return ml >= 1000 ? `${Number((ml / 1000).toFixed(2))} L` : `${ml} ml`;
 }
 
 /** A glass that fills up as you drink. */
 export function Glass({ pct, size = 150 }: { pct: number; size?: number }) {
   const p = Math.max(0, Math.min(1, pct));
   const top = 14, bottom = 186; // inside of the glass
-  const y = bottom - (bottom - top) * p;
+  const y = p === 0 ? bottom + 10 : bottom - (bottom - top) * p;
   return (
     <svg viewBox="0 0 140 200" width={size * 0.7} height={size} role="img" aria-label={`${Math.round(p * 100)}% of water goal`} className="drop-shadow-sm">
       <defs>

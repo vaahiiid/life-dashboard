@@ -2,7 +2,6 @@ import { X } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { formatTime, londonToday } from "@/lib/dates";
 import { loadDrinkDay, loadDrinkTypes } from "@/lib/drinks";
-import { shortDay } from "@/lib/shopping";
 import { DrinkPanel } from "@/components/drink-panel";
 import { Progress } from "@/components/ui/progress";
 import { addType, deleteLog, removeType, restoreType, saveDrinkGoals, updateType } from "./actions";
@@ -61,7 +60,7 @@ export default async function DrinksPage() {
             <div key={w.day} className="flex flex-1 flex-col items-center gap-1">
               <span className="text-xs tabular-nums text-muted-foreground">{w.water ? (w.water / 1000).toFixed(1) : ""}</span>
               <div className="week-bar w-full rounded-t-md" style={{ height: `${Math.max(3, (w.water / maxWeek) * 100)}px`, background: w.water >= day.goal ? "#12b76a" : "#5ec8ff" }} />
-              <span className="text-xs text-muted-foreground">{w.day === today ? "Today" : shortDay(w.day).split(" ")[0]}</span>
+              <span className="text-xs text-muted-foreground">{w.day === today ? "Today" : new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" }).format(new Date(`${w.day}T12:00:00Z`))}</span>
             </div>
           ))}
         </div>
