@@ -1,0 +1,40 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { createClient } from "@/lib/supabase/server";
+import { syncCalendars } from "@/lib/calendar";
+
+export async function addFeed(formData: FormData) {
+  const name = String(formData.get("name") ?? "").trim() || "Calendar";
+  const url = String(formData.get("ics_url") ?? "").trim().replace(/^webcal:\/\//i, "https://");
+  if (!/^https:\/\/\S+$/i.test(url)) return;
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+  await supabase.from("calendar_feeds").insert({ name, ics_url: url });
+  await syncCalendars(supabase, user.id, { force: true });
+  revalidatePath("/settings");
+  revalidatePath("/");
+}
+
+export async function removeFeed(formData: FormData) {
+  const id = String(formData.get("id") ?? "");
+  if (!id) return;
+  const supabase = await createClient();
+  await supabase.from("calendar_feeds").delete().eq("id", id);
+  revalidatePath("/settings");
+  revalidatePath("/");
+}
+
+export async function syncNow() {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+  await syncCalendars(supabase, user.id, { force: true });
+  revalidatePath("/settings");
+  revalidatePath("/");
+}

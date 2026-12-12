@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { syncCalendars } from "@/lib/calendar";
 import { addDays, formatDay, formatTime, londonToday } from "@/lib/dates";
 import { addTask, completeTask } from "./actions";
 import { Nav } from "./nav";
@@ -8,6 +9,10 @@ export const dynamic = "force-dynamic";
 
 export default async function TodayPage() {
   const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (user) await syncCalendars(supabase, user.id); // refreshes at most every 10 minutes
   const today = londonToday();
   const tomorrow = addDays(today, 1);
   const soon = addDays(today, 3);

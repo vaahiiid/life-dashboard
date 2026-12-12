@@ -1,14 +1,20 @@
 import Link from "next/link";
 
-export function Nav({ current }: { current: "today" | "tasks" }) {
+const LINKS = [
+  ["today", "/", "Today"],
+  ["tasks", "/tasks", "Tasks"],
+  ["jobs", "/jobs", "Jobs"],
+  ["settings", "/settings", "Settings"],
+] as const;
+
+export function Nav({ current }: { current: (typeof LINKS)[number][0] }) {
   return (
     <nav className="nav">
-      <Link href="/" className={current === "today" ? "active" : ""}>
-        Today
-      </Link>
-      <Link href="/tasks" className={current === "tasks" ? "active" : ""}>
-        Tasks
-      </Link>
+      {LINKS.map(([key, href, label]) => (
+        <Link key={key} href={href} className={current === key ? "active" : ""}>
+          {label}
+        </Link>
+      ))}
       <form action="/auth/signout" method="post" style={{ marginLeft: "auto" }}>
         <button className="link">Sign out</button>
       </form>

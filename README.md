@@ -10,14 +10,13 @@ Stack: Next.js (screens) · Supabase, London region (database + login) · Vercel
 | --- | --- | --- |
 | 1 | Sign-up and login by email link, a private profile per user, Today page, full database schema | Done |
 | 2 | Tasks page: filter by area, add, edit, priority, reminder time, notes, done list | Done |
-
-| 3 | Google Calendar feed into Meetings; Job applications page | |
+| 3 | Calendar feeds (secret iCal link, recurring events, Teams/Zoom/Meet join links) into Today; Job applications page; Settings | Done |
 | 4 | Workouts: weekly plan and done log | |
 | 5 | Email: 7am digest + reminders | |
 
 ## Where it runs
 
-- Supabase project `life-dashboard` in the "Personal" organisation, London region. Schema 0001 and 0002 applied on 12 Dec 2026.
+- Supabase project `life-dashboard` in the "Personal" organisation, London region. Schema 0001, 0002 and 0003 applied on 12 Dec 2026.
 - Vercel project `life-dashboard` (Hobby), deployed from the `main` branch.
 
 ## One-time setup (about 30 minutes)
