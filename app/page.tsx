@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowRight, Bell, BookOpen, CalendarClock, CheckCircle2, Dumbbell, Flame, Plus, Sparkles, Trophy, Video } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { syncCalendars } from "@/lib/calendar";
+import { after } from "next/server";
 import { formatDay, formatTime } from "@/lib/dates";
 import { AREA_LABELS } from "@/lib/areas";
 import { loadInsights } from "@/lib/insights";
@@ -38,10 +39,10 @@ const TONE: Record<string, string> = { warn: "var(--c-jobs)", info: "var(--c-wor
 
 export default async function TodayPage() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (user) await syncCalendars(supabase, user.id); // refreshes at most every 10 minutes
+  const { data: auth } = await supabase.auth.getClaims();
+  const userId = auth?.claims?.sub;
+  // Calendar refresh (at most every 10 minutes) runs after the page is sent, so it never slows Today down.
+  if (userId) after(() => syncCalendars(supabase, userId));
   const now = new Date();
   const d = await loadInsights(supabase, now);
   const dayOfYear = Math.floor((Date.parse(`${d.today}T00:00:00Z`) - Date.parse(`${d.today.slice(0, 4)}-01-01T00:00:00Z`)) / 86_400_000);

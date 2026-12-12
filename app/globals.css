@@ -132,11 +132,54 @@
 button.tick:not(:empty) { background: var(--c-health); border-color: var(--c-health); color: #fff; }
 
 /* Each section gets its own colour (Gym green, Money blue, Habits pink …). */
-main[data-section="page"] > h1,
-main[data-section="page"] > .row-between > h1 { @apply flex items-center gap-3; }
-main[data-section="page"] > h1::before,
-main[data-section="page"] > .row-between > h1::before { content: ""; width: 6px; height: 1.6rem; border-radius: 9999px; background: var(--area); }
+main[data-section="page"] > .page > h1,
+main[data-section="page"] > .page > .row-between > h1 { @apply flex items-center gap-3; }
+main[data-section="page"] > .page > h1::before,
+main[data-section="page"] > .page > .row-between > h1::before { content: ""; width: 6px; height: 1.6rem; border-radius: 9999px; background: var(--area); }
 main[data-section="page"] .card { border-top: 3px solid var(--area); }
 main[data-section="page"] .chip.on { background: var(--area); border-color: var(--area); }
 main[data-section="page"] button:not(.link):not(.tick):not(.chip):not(.danger):not([data-variant]) { background: var(--area); }
 main[data-section="page"] .card h2 { color: var(--area); }
+
+/* ---------- Motion: app-like feel ---------- */
+@keyframes page-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes rise { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@keyframes grow-x { from { transform: scaleX(0); } }
+@keyframes ring-in { from { stroke-dasharray: 0 100; } }
+@keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.25); } 100% { transform: scale(1); } }
+@keyframes nav-bar { 0% { transform: scaleX(0); opacity: 1; } 70% { transform: scaleX(.85); } 100% { transform: scaleX(1); opacity: 0; } }
+
+.page { animation: page-in .28s cubic-bezier(.2,.8,.2,1) both; }
+.page .card, .page [data-slot="card"] { animation: rise .45s cubic-bezier(.2,.8,.2,1) both; }
+.page .card:nth-of-type(2), .page [data-slot="card"]:nth-of-type(2) { animation-delay: .05s; }
+.page .card:nth-of-type(3), .page [data-slot="card"]:nth-of-type(3) { animation-delay: .1s; }
+.page .card:nth-of-type(4), .page [data-slot="card"]:nth-of-type(4) { animation-delay: .15s; }
+.page .card:nth-of-type(n+5), .page [data-slot="card"]:nth-of-type(n+5) { animation-delay: .2s; }
+.page .items > li { animation: rise .35s ease-out both; }
+.page .items > li:nth-child(2) { animation-delay: .03s; }
+.page .items > li:nth-child(3) { animation-delay: .06s; }
+.page .items > li:nth-child(n+4) { animation-delay: .09s; }
+[role="progressbar"] > div { transform-origin: left; animation: grow-x .8s cubic-bezier(.2,.8,.2,1) both; }
+svg[role="img"] circle + circle { animation: ring-in 1s cubic-bezier(.2,.8,.2,1) both; }
+
+.skeleton {
+  border-radius: .75rem;
+  background: linear-gradient(90deg, var(--muted) 25%, color-mix(in srgb, var(--muted) 40%, var(--card)) 50%, var(--muted) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.2s linear infinite;
+}
+
+/* Tap feedback, like a native app */
+a, button { -webkit-tap-highlight-color: transparent; }
+button:active:not(:disabled), .nav-item:active { transform: scale(.96); }
+button, .nav-item { transition: transform .12s ease, background-color .2s ease, color .2s ease; }
+button.tick:active { animation: pop .3s ease; }
+
+/* Thin top bar while the next page loads */
+.nav-progress { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 60; transform-origin: left;
+  background: linear-gradient(90deg, var(--c-work), var(--c-habits), var(--c-jobs)); animation: nav-bar 1.4s ease-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}

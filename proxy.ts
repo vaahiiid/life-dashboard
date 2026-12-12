@@ -25,9 +25,10 @@ export async function proxy(request: NextRequest) {
     },
   );
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // getClaims checks the sign-in token locally (no round trip to Supabase on every click)
+  // and still refreshes an expired session.
+  const { data } = await supabase.auth.getClaims();
+  const user = data?.claims?.sub ? { id: data.claims.sub } : null;
 
   const path = request.nextUrl.pathname;
   // /api/cron is called by the database scheduler, not a browser; it checks its own one-time token.

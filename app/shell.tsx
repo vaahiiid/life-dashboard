@@ -1,6 +1,7 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import {
   BookOpen, Briefcase, CheckSquare, Dumbbell, Flame, Home, LogOut, Settings, Target, Wallet,
@@ -24,8 +25,18 @@ function active(path: string, href: string) {
   return href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`);
 }
 
+/** Shows a thin colourful bar at the top while the page you tapped is loading. */
+function Pending() {
+  const { pending } = useLinkStatus();
+  return pending ? <span className="nav-progress" aria-hidden /> : null;
+}
+
 export function Shell({ children }: { children: React.ReactNode }) {
-  const path = usePathname();
+  const realPath = usePathname();
+  // Highlight the tapped menu item straight away, before the new page arrives.
+  const [tapped, setTapped] = useState<string | null>(null);
+  useEffect(() => setTapped(null), [realPath]);
+  const path = tapped ?? realPath;
   if (path.startsWith("/login") || path.startsWith("/auth") || path.startsWith("/forgot")) {
     return <main>{children}</main>;
   }
@@ -44,13 +55,15 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <Link
               key={href}
               href={href}
+              onClick={() => setTapped(href)}
               className={cn(
-                "flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium no-underline transition",
+                "nav-item flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium no-underline transition",
                 active(path, href) ? "bg-secondary text-secondary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
               )}
             >
               <Icon className="size-[18px]" style={{ color: active(path, href) ? undefined : color }} />
               {label}
+              <Pending />
             </Link>
           ))}
         </nav>
@@ -69,12 +82,14 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </Link>
           <div className="flex items-center gap-1">
             {LINKS.slice(6).map(({ href, label, icon: Icon }) => (
-              <Link key={href} href={href} aria-label={label} className={cn("flex size-10 items-center justify-center rounded-lg", active(path, href) ? "bg-secondary text-secondary-foreground" : "text-muted-foreground")}>
+              <Link key={href} href={href} onClick={() => setTapped(href)} aria-label={label} className={cn("nav-item flex size-10 items-center justify-center rounded-lg", active(path, href) ? "bg-secondary text-secondary-foreground" : "text-muted-foreground")}>
                 <Icon className="size-5" />
+                <Pending />
               </Link>
             ))}
-            <Link href="/jobs" aria-label="Jobs" className={cn("flex size-10 items-center justify-center rounded-lg", active(path, "/jobs") ? "bg-secondary text-secondary-foreground" : "text-muted-foreground")}>
+            <Link href="/jobs" onClick={() => setTapped("/jobs")} aria-label="Jobs" className={cn("nav-item flex size-10 items-center justify-center rounded-lg", active(path, "/jobs") ? "bg-secondary text-secondary-foreground" : "text-muted-foreground")}>
               <Briefcase className="size-5" />
+              <Pending />
             </Link>
           </div>
         </header>
@@ -91,11 +106,12 @@ export function Shell({ children }: { children: React.ReactNode }) {
           {LINKS.filter((l) => PHONE.includes(l.href)).map(({ href, label, icon: Icon, color }) => {
             const on = active(path, href);
             return (
-              <Link key={href} href={href} className="flex flex-1 flex-col items-center gap-0.5 pt-2 text-[11px] font-medium no-underline" style={{ color: on ? color : "var(--muted-foreground)" }}>
-                <span className={cn("flex h-7 w-12 items-center justify-center rounded-full", on && "bg-secondary")}>
+              <Link key={href} href={href} onClick={() => setTapped(href)} className="nav-item flex flex-1 flex-col items-center gap-0.5 pt-2 text-[11px] font-medium no-underline" style={{ color: on ? color : "var(--muted-foreground)" }}>
+                <span className={cn("flex h-7 w-12 items-center justify-center rounded-full transition-all duration-300", on ? "scale-110 bg-secondary" : "scale-100")}>
                   <Icon className="size-5" />
                 </span>
                 {label}
+                <Pending />
               </Link>
             );
           })}
