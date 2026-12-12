@@ -1,17 +1,10 @@
 import { createClient } from "@/lib/supabase/server";
 import { addDays, formatDay, formatTime, londonToday } from "@/lib/dates";
 import { addTask, completeTask } from "./actions";
+import { Nav } from "./nav";
+import { AREA_LABELS } from "@/lib/areas";
 
 export const dynamic = "force-dynamic";
-
-const AREA_LABELS: Record<string, string> = {
-  work: "Work",
-  money: "Money",
-  health: "Health",
-  job_search: "Job search",
-  learning: "Learning",
-  personal: "Personal",
-};
 
 export default async function TodayPage() {
   const supabase = await createClient();
@@ -58,12 +51,8 @@ export default async function TodayPage() {
 
   return (
     <>
-      <header className="top">
-        <h1>{formatDay(today)}</h1>
-        <form action="/auth/signout" method="post">
-          <button className="link">Sign out</button>
-        </form>
-      </header>
+      <Nav current="today" />
+      <h1>{formatDay(today)}</h1>
 
       <section className="card">
         <h2>Meetings</h2>
@@ -100,7 +89,7 @@ export default async function TodayPage() {
                 </form>
                 <span className="grow">{t.title}</span>
                 {t.due_date && t.due_date < today && <span className="overdue">overdue</span>}
-                <span className="time">{AREA_LABELS[t.area]}</span>
+                <span className="time">{AREA_LABELS[t.area as keyof typeof AREA_LABELS]}</span>
               </li>
             ))}
           </ul>

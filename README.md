@@ -9,7 +9,8 @@ Stack: Next.js (screens) · Supabase, London region (database + login) · Vercel
 | Day | What | State |
 | --- | --- | --- |
 | 1 | Sign-up and login by email link, a private profile per user, Today page, full database schema | Done |
-| 2 | Tasks: edit, priority, reminder time, task list page | Next |
+| 2 | Tasks page: filter by area, add, edit, priority, reminder time, notes, done list | Done |
+
 | 3 | Google Calendar feed into Meetings; Job applications page | |
 | 4 | Workouts: weekly plan and done log | |
 | 5 | Email: 7am digest + reminders | |

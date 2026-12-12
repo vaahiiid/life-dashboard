@@ -44,3 +44,17 @@ button.tick { background: none; border: 1px solid var(--line); color: var(--mute
 form.row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 form.row input[name=title] { flex: 1 1 200px; }
 a { color: var(--accent); }
+nav.nav { display: flex; gap: 16px; align-items: center; margin: 4px 0 8px; }
+nav.nav a { color: var(--muted); text-decoration: none; font-weight: 600; }
+nav.nav a.active { color: var(--text); border-bottom: 2px solid var(--accent); }
+.filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.chip { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); text-decoration: none; font-size: .9rem; }
+.chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.p1 { color: #dc2626; font-weight: 700; }
+.meta { color: var(--muted); font-size: .85rem; white-space: nowrap; }
+form.stack { display: grid; gap: 10px; }
+form.stack label { display: grid; gap: 4px; color: var(--muted); font-size: .9rem; }
+textarea { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); min-height: 80px; }
+button.danger { background: none; border-color: #dc2626; color: #dc2626; }
+.row-between { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+a.title { color: var(--text); text-decoration: none; }
