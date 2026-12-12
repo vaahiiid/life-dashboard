@@ -113,34 +113,43 @@ export function appsScript(origin: string, token: string) {
 
 const DASHBOARD = "${origin}/api/inbox";
 const TOKEN = "${token}"; // your private key. Do not share this script.
-const SEARCH = 'newer_than:2d -label:life-dashboard -in:chats ' +
+// Only emails still in your Gmail inbox. Archive an email in Gmail and it leaves the dashboard Inbox too.
+const SEARCH = 'in:inbox newer_than:2d -label:life-dashboard ' +
   '(filename:ics OR subject:(invitation OR invite OR interview OR assessment OR invoice OR bill OR "payment due" OR "direct debit" OR renewal OR offer OR application))';
 
 function sendToDashboard() {
   const label = GmailApp.getUserLabelByName("life-dashboard") || GmailApp.createLabel("life-dashboard");
   const threads = GmailApp.search(SEARCH, 0, 20);
-  if (!threads.length) return;
+  // Emails sent before and since archived in Gmail: the dashboard hides them as well.
+  const archived = [];
+  GmailApp.search("label:life-dashboard -in:inbox newer_than:30d", 0, 50).forEach(function (t) {
+    t.getMessages().forEach(function (m) { archived.push(m.getId()); });
+  });
+  if (!threads.length && !archived.length) return;
   const messages = [];
+  const me = Session.getActiveUser().getEmail().toLowerCase();
   threads.forEach(function (thread) {
-    thread.getMessages().slice(-3).forEach(function (m) {
-      const ics = m.getAttachments({ includeInlineImages: false })
-        .filter(function (a) { return /\\.ics$/i.test(a.getName()) || /calendar/i.test(a.getContentType()); })
-        .map(function (a) { return a.getDataAsString(); });
-      messages.push({
-        id: m.getId(),
-        from: m.getFrom(),
-        subject: m.getSubject(),
-        date: m.getDate().toISOString(),
-        body: m.getPlainBody().slice(0, 4000),
-        ics: ics,
-      });
+    // The newest email in the conversation that someone else sent (your own replies are skipped).
+    const fromOthers = thread.getMessages().filter(function (m) { return m.getFrom().toLowerCase().indexOf(me) < 0; });
+    const m = fromOthers[fromOthers.length - 1];
+    if (!m) return;
+    const ics = m.getAttachments({ includeInlineImages: false })
+      .filter(function (a) { return /\\.ics$/i.test(a.getName()) || /calendar/i.test(a.getContentType()); })
+      .map(function (a) { return a.getDataAsString(); });
+    messages.push({
+      id: m.getId(),
+      from: m.getFrom(),
+      subject: m.getSubject(),
+      date: m.getDate().toISOString(),
+      body: m.getPlainBody().slice(0, 4000),
+      ics: ics,
     });
   });
   const res = UrlFetchApp.fetch(DASHBOARD, {
     method: "post",
     contentType: "application/json",
     headers: { Authorization: "Bearer " + TOKEN },
-    payload: JSON.stringify({ messages: messages }),
+    payload: JSON.stringify({ messages: messages, archived: archived }),
     muteHttpExceptions: true,
   });
   if (res.getResponseCode() === 200) {

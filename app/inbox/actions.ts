@@ -105,3 +105,10 @@ export async function setStatus(fd: FormData) {
   await supabase.from("inbox_items").update({ status }).eq("id", id);
   refresh();
 }
+
+/** Clears everything still waiting in the Inbox in one go. */
+export async function dismissAll() {
+  const supabase = await createClient();
+  await supabase.from("inbox_items").update({ status: "dismissed" }).eq("status", "new");
+  refresh();
+}

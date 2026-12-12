@@ -19,10 +19,18 @@ export async function POST(request: NextRequest) {
   if (!owner) return NextResponse.json({ error: "unauthorised" }, { status: 401 });
   const userId = owner.user_id as string;
 
-  const body = (await request.json().catch(() => null)) as { messages?: IncomingEmail[] } | null;
+  const body = (await request.json().catch(() => null)) as { messages?: IncomingEmail[]; archived?: unknown[] } | null;
   const messages = (body?.messages ?? []).filter((m) => m && typeof m.id === "string").slice(0, 60);
   await db.from("inbox_tokens").update({ last_used_at: new Date().toISOString() }).eq("user_id", userId);
-  if (!messages.length) return NextResponse.json({ ok: true, meetings: 0, items: 0 });
+
+  // Archived in Gmail: hide from the dashboard Inbox too (only ones still waiting there).
+  const archived = (body?.archived ?? []).filter((x): x is string => typeof x === "string").map((x) => x.slice(0, 200)).slice(0, 200);
+  let hidden = 0;
+  if (archived.length) {
+    const { data } = await db.from("inbox_items").update({ status: "dismissed" }).eq("user_id", userId).eq("status", "new").in("message_id", archived).select("id");
+    hidden = data?.length ?? 0;
+  }
+  if (!messages.length) return NextResponse.json({ ok: true, meetings: 0, items: 0, hidden });
 
   let meetings = 0;
   let items = 0;
@@ -87,7 +95,7 @@ export async function POST(request: NextRequest) {
     if (!error) items += data?.length ?? 0;
   }
 
-  return NextResponse.json({ ok: true, meetings, items });
+  return NextResponse.json({ ok: true, meetings, items, hidden });
 }
 
 /** The user's "Email invites" calendar, created the first time an invite arrives. */

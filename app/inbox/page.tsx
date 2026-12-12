@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Briefcase, CheckSquare, ExternalLink, Receipt, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { formatShortDate, formatTime, gbp, londonToday } from "@/lib/dates";
-import { addAsBill, addAsJob, addAsTask, setStatus } from "./actions";
+import { addAsBill, addAsJob, addAsTask, dismissAll, setStatus } from "./actions";
 import { Nav } from "../nav";
 
 export const dynamic = "force-dynamic";
@@ -55,7 +55,12 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
       <Nav current="inbox" />
       <div className="row-between" style={{ alignItems: "baseline" }}>
         <h1>Inbox</h1>
-        <span className="meta">
+        <span className="meta" style={{ display: "flex", gap: 14, alignItems: "baseline" }}>
+          {!old && items.length > 1 && (
+            <form action={dismissAll} style={{ margin: 0 }}>
+              <button className="link">Dismiss all</button>
+            </form>
+          )}
           {old ? <Link href="/inbox">New</Link> : <Link href="/inbox?show=done">Done and dismissed</Link>}
         </span>
       </div>
@@ -86,7 +91,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
       )}
 
       {items.length === 0 ? (
-        gmail && <section className="card"><p className="empty">{old ? "Nothing here yet." : "All clear. New bills and job emails will show up here."}</p></section>
+        gmail && <section className="card"><p className="empty">{old ? "Nothing here yet." : "All clear. New bills and job emails will show up here. Archive an email in Gmail and it disappears from here too."}</p></section>
       ) : (
         <div style={{ display: "grid", gap: 12, gridTemplateColumns: "minmax(0, 1fr)" }}>
           {items.map((i) => (
