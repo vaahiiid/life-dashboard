@@ -199,3 +199,6 @@ button.tick:active { animation: pop .3s ease; }
 .drink-toast { animation: toast 2.4s ease both; }
 .week-bar { transform-origin: bottom; animation: grow-y .7s cubic-bezier(.2,.8,.2,1) both; }
 @keyframes grow-y { from { transform: scaleY(0); } }
+/* Small field labels sit above their box */
+label.text-xs { display: grid; gap: 2px; color: var(--muted-foreground); }
+label.text-xs.flex { display: flex; }

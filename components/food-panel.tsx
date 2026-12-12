@@ -22,8 +22,8 @@ export function CalorieRing({ kcal, goal, size = 170 }: { kcal: number; goal: nu
         </linearGradient>
       </defs>
       <circle cx="18" cy="18" r={r} fill="none" stroke="color-mix(in srgb, #12b76a 14%, transparent)" strokeWidth="3.2" />
-      <circle cx="18" cy="18" r={r} fill="none" stroke="url(#kcal-grad)" strokeWidth="3.2" strokeLinecap="round"
-        strokeDasharray={`${p * c} ${c}`} transform="rotate(-90 18 18)" style={{ transition: "stroke-dasharray .8s cubic-bezier(.2,.8,.2,1)" }} />
+      {p > 0 && <circle cx="18" cy="18" r={r} fill="none" stroke="url(#kcal-grad)" strokeWidth="3.2" strokeLinecap="round"
+        strokeDasharray={`${p * c} ${c}`} transform="rotate(-90 18 18)" style={{ transition: "stroke-dasharray .8s cubic-bezier(.2,.8,.2,1)" }} />}
       <text x="18" y="17.2" textAnchor="middle" fontSize="6.4" fontWeight="700" fill="currentColor">{Math.abs(left)}</text>
       <text x="18" y="22.6" textAnchor="middle" fontSize="2.6" fill="var(--muted-foreground)">{left >= 0 ? "kcal left" : "kcal over"}</text>
     </svg>
