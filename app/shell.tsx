@@ -4,7 +4,7 @@ import Link, { useLinkStatus } from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import {
-  BookOpen, Briefcase, CheckSquare, Dumbbell, Flame, Home, LogOut, Settings, Target, Wallet,
+  BookOpen, Briefcase, CheckSquare, Dumbbell, Flame, Home, LogOut, Settings, ShoppingCart, Target, Wallet,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -15,6 +15,7 @@ const LINKS = [
   { href: "/workouts", label: "Gym", icon: Dumbbell, color: "var(--c-health)" },
   { href: "/habits", label: "Habits", icon: Flame, color: "var(--c-habits)" },
   { href: "/money", label: "Money", icon: Wallet, color: "var(--c-money)" },
+  { href: "/shopping", label: "Shopping", icon: ShoppingCart, color: "var(--c-shopping)" },
   { href: "/goals", label: "Goals", icon: Target, color: "var(--c-personal)" },
   { href: "/learning", label: "Learning", icon: BookOpen, color: "var(--c-learning)" },
   { href: "/settings", label: "Settings", icon: Settings, color: "var(--muted-foreground)" },

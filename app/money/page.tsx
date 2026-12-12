@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { addMonths, formatShortDate, gbp, londonToday } from "@/lib/dates";
 import { addMoneyItem, markPaid, markUnpaid } from "./actions";
 import { Nav } from "../nav";
+import { tripTotal } from "@/lib/shopping";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +27,8 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
     supabase.from("money_items").select("id,name,kind,amount_gbp,due_date,repeats,paid,source").is("due_date", null).order("created_at"),
     supabase.from("money_items").select("source,amount_gbp,due_date").eq("kind", "income").gte("due_date", sixAgo).lt("due_date", end),
   ]);
+  const { data: shopTrips } = await supabase.from("shopping_trips").select("receipt_total,shopping_items(price)").gte("day", start).lt("day", end);
+  const shoppingTotal = (shopTrips ?? []).reduce((a, t) => a + tripTotal(t as { receipt_total: number | null; shopping_items: { price: number }[] }), 0);
   // Revenue by source: the 6 months ending with the month on screen.
   const months = Array.from({ length: 6 }, (_, k) => addMonths(sixAgo, k).slice(0, 7));
   const bySource = new Map<string, number[]>();
@@ -100,6 +103,10 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
         <p className="meta" style={{ marginTop: 6 }}>
           {unpaidBills.length ? `${unpaidBills.length} bill${unpaidBills.length > 1 ? "s" : ""} still to pay: ${gbp(sum(unpaidBills))}` : "All bills this month are paid."}
         </p>
+        <div className="row-between" style={{ borderTop: "1px solid var(--line)", paddingTop: 6, marginTop: 6 }}>
+          <Link href="/shopping">Shopping this month →</Link>
+          <strong>{gbp(shoppingTotal)}</strong>
+        </div>
       </section>
 
       {sources.length > 0 && (
