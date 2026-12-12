@@ -26,8 +26,8 @@ function active(path: string, href: string) {
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
-  if (path.startsWith("/login") || path.startsWith("/auth")) {
-    return <main className="mx-auto max-w-md px-4 py-10">{children}</main>;
+  if (path.startsWith("/login") || path.startsWith("/auth") || path.startsWith("/forgot")) {
+    return <main>{children}</main>;
   }
   return (
     <div className="min-h-dvh md:flex">

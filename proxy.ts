@@ -31,7 +31,14 @@ export async function proxy(request: NextRequest) {
 
   const path = request.nextUrl.pathname;
   // /api/cron is called by the database scheduler, not a browser; it checks its own one-time token.
-  const isPublic = path.startsWith("/login") || path.startsWith("/auth") || path.startsWith("/api/cron");
+  const isPublic = path.startsWith("/login") || path.startsWith("/forgot") || path.startsWith("/auth") || path.startsWith("/api/cron");
+  // Signed in and opening the sign-in page: go straight to Today.
+  if (user && (path === "/login" || path === "/forgot")) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/";
+    url.search = "";
+    return NextResponse.redirect(url);
+  }
   if (!user && !isPublic) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";

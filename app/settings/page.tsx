@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { addFeed, removeFeed, saveEmailSettings, sendTestEmails, syncNow } from "./actions";
 import { Nav } from "../nav";
+import { NewPasswordForm } from "../reset-password/form";
 
 export const dynamic = "force-dynamic";
 
@@ -132,6 +133,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <p style={{ margin: 0 }}>
           <strong>Android:</strong> open it in Chrome, tap the ⋮ menu, then &quot;Install app&quot; or &quot;Add to Home screen&quot;.
         </p>
+      </section>
+      <section className="card">
+        <h2>Password</h2>
+        <p className="meta" style={{ marginBottom: 12 }}>Set or change the password you use to sign in. (If you only used email links so far, this adds a password.)</p>
+        <NewPasswordForm after="" />
       </section>
     </>
   );
