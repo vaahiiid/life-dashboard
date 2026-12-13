@@ -167,7 +167,7 @@ export async function buildRecap(db: SupabaseClient, p: Profile, now: Date) {
     db.from("workouts").select("kind,notes,duration_min").eq("user_id", p.id).eq("day", tomorrow),
     db.from("job_applications").select("company,role,next_step,next_step_at").eq("user_id", p.id).gte("next_step_at", tomStart).lt("next_step_at", tomEnd).order("next_step_at"),
     db.from("habits").select("id,title,weekdays").eq("user_id", p.id).eq("archived", false).order("created_at"),
-    db.from("habit_checks").select("habit_id").eq("user_id", p.id).eq("day", today),
+    db.from("habit_checks").select("habit_id").eq("user_id", p.id).eq("day", today).eq("status", "done"),
   ]);
   const checked = new Set((habitChecks.data ?? []).map((c) => c.habit_id));
   const todaysHabits = (habits.data ?? []).filter((h) => h.weekdays.includes(isoWeekday(today)));

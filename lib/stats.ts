@@ -159,8 +159,8 @@ export async function loadInsights(db: SupabaseClient, r: Range): Promise<Insigh
     all<{ day: string; water_ml: number; caffeine_mg: number; kcal: number }>((a, b) => db.from("drink_logs").select("day,water_ml,caffeine_mg,kcal").gte("day", lo).lte("day", hi).order("day").range(a, b)),
     all<{ day: string; kcal: number; protein_g: number; carbs_g: number; fat_g: number; fibre_g: number; sugar_g: number; salt_g: number }>((a, b) => db.from("food_logs").select("day,kcal,protein_g,carbs_g,fat_g,fibre_g,sugar_g,salt_g").gte("day", lo).lte("day", hi).order("day").range(a, b)),
     all<{ day: string; done: boolean; duration_min: number | null }>((a, b) => db.from("workouts").select("day,done,duration_min").gte("day", lo).lte("day", hi).order("day").range(a, b)),
-    db.from("habits").select("id,title,weekdays,archived,created_at").order("created_at"),
-    all<{ habit_id: string; day: string }>((a, b) => db.from("habit_checks").select("habit_id,day").gte("day", lo).lte("day", hi).order("day").range(a, b)),
+    db.from("habits").select("id,title,weekdays,archived,created_at,times_per_week").order("created_at"),
+    all<{ habit_id: string; day: string; status: string }>((a, b) => db.from("habit_checks").select("habit_id,day,status").gte("day", lo).lte("day", hi).order("day").range(a, b)),
     all<{ done_at: string }>((a, b) => db.from("tasks").select("done_at").eq("status", "done").gte("done_at", `${lo}T00:00:00Z`).lt("done_at", `${hiNext}T01:00:00Z`).order("done_at").range(a, b)),
     all<{ kind: string; amount_gbp: number; due_date: string }>((a, b) => db.from("money_items").select("kind,amount_gbp,due_date").gte("due_date", lo).lte("due_date", hi).order("due_date").range(a, b)),
     all<{ day: string; amount: number; category: string }>((a, b) => db.from("bank_transactions").select("day,amount,category").gte("day", lo).lte("day", hi).order("day").range(a, b)),
@@ -209,8 +209,9 @@ export async function loadInsights(db: SupabaseClient, r: Range): Promise<Insigh
       v.gymMin += Number(w.duration_min ?? 0);
     }
   }
-  const habitRows = (habits.data ?? []) as { id: string; title: string; weekdays: number[]; archived: boolean; created_at: string }[];
-  const checked = new Set(checks.map((c) => `${c.habit_id}|${c.day}`));
+  const habitRows = (habits.data ?? []) as { id: string; title: string; weekdays: number[]; archived: boolean; created_at: string; times_per_week: number | null }[];
+  const checked = new Set(checks.filter((c) => c.status === "done").map((c) => `${c.habit_id}|${c.day}`));
+  const skipped = new Set(checks.filter((c) => c.status === "skip").map((c) => `${c.habit_id}|${c.day}`));
   const londonDay = (iso: string) => londonToday(new Date(iso));
   for (const t of tasks) if (t.done_at) day(londonDay(t.done_at)).tasksDone++;
 
@@ -223,6 +224,7 @@ export async function loadInsights(db: SupabaseClient, r: Range): Promise<Insigh
       if (d < start) continue;
       const done = checked.has(`${h.id}|${d}`);
       if (h.archived && !done) continue;
+      if (!done && (skipped.has(`${h.id}|${d}`) || h.times_per_week)) continue; // rest days and "X a week" habits don't count as missed
       if (!h.weekdays.includes(isoWeekday(d)) && !done) continue;
       const v = day(d);
       v.habitDue++;

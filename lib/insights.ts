@@ -28,8 +28,8 @@ export async function loadInsights(supabase: SupabaseClient, now = new Date()) {
     supabase.from("tasks").select("id,done_at").eq("status", "done").gte("done_at", londonLocalToIso(`${monday}T00:00`)!),
     supabase.from("tasks").select("id").eq("status", "done").gte("done_at", yStart).lt("done_at", dayStart),
     supabase.from("workouts").select("id,day,kind,notes,done,duration_min").gte("day", monday).lte("day", sunday),
-    supabase.from("habits").select("id,title,link,weekdays").eq("archived", false).order("created_at"),
-    supabase.from("habit_checks").select("habit_id,day").gte("day", addDays(today, -400)),
+    supabase.from("habits").select("id,title,link,weekdays,times_per_week,emoji").eq("archived", false).order("sort").order("created_at"),
+    supabase.from("habit_checks").select("habit_id,day").eq("status", "done").gte("day", addDays(today, -400)),
     supabase.from("job_applications").select("id,company,role,stage,next_step,next_step_at").in("stage", ["applied", "interview", "offer"]),
     supabase.from("money_items").select("id,name,amount_gbp,due_date,paid").eq("kind", "bill").gte("due_date", addDays(monthStart, -60)).lte("due_date", addDays(today, 7)),
     supabase.from("learning_items").select("id,title,progress_pct,next_session").eq("done", false),
@@ -69,14 +69,15 @@ export async function loadInsights(supabase: SupabaseClient, now = new Date()) {
     byHabit.set(c.habit_id, s);
   }
   const hs = habits.data ?? [];
+  const habitWeekCount = (id: string) => [...(byHabit.get(id) ?? [])].filter((d) => d >= monday && d <= sunday).length;
   const habitsToday = hs
-    .filter((h) => h.weekdays.includes(isoWeekday(today)))
+    .filter((h) => (h.times_per_week ? byHabit.get(h.id)?.has(today) || habitWeekCount(h.id) < h.times_per_week : h.weekdays.includes(isoWeekday(today))))
     .map((h) => ({ ...h, done: byHabit.get(h.id)?.has(today) ?? false, streak: streak(h.weekdays, byHabit.get(h.id) ?? new Set(), today) }));
   let habitDue = 0;
   let habitHit = 0;
   for (let d = monday; d <= today; d = addDays(d, 1)) {
     for (const h of hs) {
-      if (!h.weekdays.includes(isoWeekday(d))) continue;
+      if (h.times_per_week ? !byHabit.get(h.id)?.has(d) : !h.weekdays.includes(isoWeekday(d))) continue;
       habitDue++;
       if (byHabit.get(h.id)?.has(d)) habitHit++;
     }
