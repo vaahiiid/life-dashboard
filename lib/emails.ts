@@ -70,7 +70,7 @@ export async function buildMorning(db: SupabaseClient, p: Profile, now: Date) {
   const dayEnd = londonLocalToIso(`${addDays(today, 1)}T00:00`)!;
   const soon = addDays(today, 3);
   const [meetings, tasks, workouts, jobs, bills, learning, habits] = await Promise.all([
-    db.from("meetings").select("title,starts_at,join_link").eq("user_id", p.id).gte("starts_at", dayStart).lt("starts_at", dayEnd).order("starts_at"),
+    db.from("meetings").select("title,starts_at,join_link").eq("user_id", p.id).eq("all_day", false).gte("starts_at", dayStart).lt("starts_at", dayEnd).order("starts_at"),
     db.from("tasks").select("title,due_date,priority").eq("user_id", p.id).neq("status", "done").lte("due_date", today).order("due_date").order("priority"),
     db.from("workouts").select("kind,notes,duration_min").eq("user_id", p.id).eq("day", today),
     db.from("job_applications").select("company,role,next_step,next_step_at").eq("user_id", p.id).gte("next_step_at", dayStart).lt("next_step_at", londonLocalToIso(`${addDays(soon, 1)}T00:00`)!).order("next_step_at"),
@@ -162,7 +162,7 @@ export async function buildRecap(db: SupabaseClient, p: Profile, now: Date) {
     db.from("tasks").select("title").eq("user_id", p.id).eq("status", "done").gte("done_at", dayStart).lt("done_at", tomStart),
     db.from("tasks").select("title,due_date").eq("user_id", p.id).neq("status", "done").lte("due_date", today).order("due_date"),
     db.from("workouts").select("kind,notes,done").eq("user_id", p.id).eq("day", today),
-    db.from("meetings").select("title,starts_at,join_link").eq("user_id", p.id).gte("starts_at", tomStart).lt("starts_at", tomEnd).order("starts_at"),
+    db.from("meetings").select("title,starts_at,join_link").eq("user_id", p.id).eq("all_day", false).gte("starts_at", tomStart).lt("starts_at", tomEnd).order("starts_at"),
     db.from("tasks").select("title").eq("user_id", p.id).neq("status", "done").eq("due_date", tomorrow),
     db.from("workouts").select("kind,notes,duration_min").eq("user_id", p.id).eq("day", tomorrow),
     db.from("job_applications").select("company,role,next_step,next_step_at").eq("user_id", p.id).gte("next_step_at", tomStart).lt("next_step_at", tomEnd).order("next_step_at"),
@@ -217,6 +217,7 @@ export async function reminders(db: SupabaseClient, p: Profile, now: Date) {
     .from("meetings")
     .select("id,title,starts_at,join_link")
     .eq("user_id", p.id)
+    .eq("all_day", false)
     .gt("starts_at", nowIso)
     .lte("starts_at", new Date(now.getTime() + (MEETING_LEAD_MIN + 5) * MIN).toISOString())
     .order("starts_at");

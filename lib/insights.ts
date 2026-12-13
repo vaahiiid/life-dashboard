@@ -33,7 +33,7 @@ export async function loadInsights(supabase: SupabaseClient, now = new Date()) {
     supabase.from("job_applications").select("id,company,role,stage,next_step,next_step_at").in("stage", ["applied", "interview", "offer"]),
     supabase.from("money_items").select("id,name,amount_gbp,due_date,paid").eq("kind", "bill").gte("due_date", addDays(monthStart, -60)).lte("due_date", addDays(today, 7)),
     supabase.from("learning_items").select("id,title,progress_pct,next_session").eq("done", false),
-    supabase.from("meetings").select("id,title,starts_at,ends_at,join_link").gte("starts_at", dayStart).lt("starts_at", tomorrowStart).order("starts_at"),
+    supabase.from("meetings").select("id,title,starts_at,ends_at,join_link").eq("all_day", false).gte("starts_at", dayStart).lt("starts_at", tomorrowStart).order("starts_at"),
     supabase.from("inbox_items").select("id", { count: "exact", head: true }).eq("status", "new"),
   ]);
 

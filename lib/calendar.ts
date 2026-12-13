@@ -2,7 +2,7 @@ import ical, { type VEvent } from "node-ical";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 const WINDOW_PAST_DAYS = 1;
-const WINDOW_FUTURE_DAYS = 30;
+const WINDOW_FUTURE_DAYS = 120; // the calendar page shows about four months ahead
 const STALE_MINUTES = 10;
 
 const JOIN_LINK =
@@ -60,8 +60,24 @@ async function syncFeed(supabase: SupabaseClient, userId: string, feed: Feed) {
       if (text((ev as { status?: unknown }).status).toUpperCase() === "CANCELLED") continue;
       const instances = ical.expandRecurringEvent(ev, { from, to, expandOngoing: true });
       for (const inst of instances) {
-        if (inst.isFullDay) continue;
         const e = inst.event;
+        if (inst.isFullDay) {
+          // Date-only events: keep the calendar date (stored at midday UTC so it never slips a day).
+          const s = new Date(inst.start).toISOString().slice(0, 10);
+          const en = inst.end ? new Date(inst.end).toISOString().slice(0, 10) : s;
+          rows.push({
+            user_id: userId,
+            feed_id: feed.id,
+            source_uid: text(ev.uid) || text(inst.summary),
+            title: text(inst.summary) || "(no title)",
+            starts_at: `${s}T12:00:00.000Z`,
+            ends_at: `${en > s ? en : s}T12:00:00.000Z`,
+            location: text(e.location) || null,
+            join_link: null,
+            all_day: true,
+          });
+          continue;
+        }
         rows.push({
           user_id: userId,
           feed_id: feed.id,
@@ -71,6 +87,7 @@ async function syncFeed(supabase: SupabaseClient, userId: string, feed: Feed) {
           ends_at: inst.end ? new Date(inst.end).toISOString() : null,
           location: text(e.location) || null,
           join_link: findJoinLink(e.location, (e as { url?: unknown }).url, e.description),
+          all_day: false,
         });
       }
     }
