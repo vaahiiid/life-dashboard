@@ -1,4 +1,5 @@
-import { X } from "lucide-react";
+import Link from "next/link";
+import { History, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { formatTime, londonToday } from "@/lib/dates";
 import { DRINK_LIBRARY, loadDrinkDay, loadDrinkSizes, loadDrinkTypes, loadRecentDrinks } from "@/lib/drinks";
@@ -24,7 +25,10 @@ export default async function DrinksPage() {
   return (
     <>
       <Nav current="drinks" />
-      <h1>Drinks</h1>
+      <div className="row-between" style={{ alignItems: "baseline" }}>
+        <h1>Drinks</h1>
+        <Link href="/drinks/history" className="inline-flex items-center gap-1 font-medium"><History className="size-4" /> History</Link>
+      </div>
 
       <section className="card overflow-hidden" style={{ background: "radial-gradient(120% 80% at 0% 0%, color-mix(in srgb, #38bdf8 10%, var(--card)), var(--card) 60%)" }}>
         <DrinkTracker types={active} sizes={activeSizes} recent={recent} water={day.water} caffeine={day.caffeine} kcal={day.kcal} goal={day.goal} limit={day.limit} />

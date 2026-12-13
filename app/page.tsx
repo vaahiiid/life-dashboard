@@ -168,7 +168,7 @@ export default async function TodayPage() {
             <CardTitle className="flex items-center gap-2"><span aria-hidden>💧</span> Water and drinks</CardTitle>
             <CardDescription>Tap what you just drank</CardDescription>
           </div>
-          <CardAction><Button asChild variant="ghost" size="sm"><Link href="/drinks">History <ArrowRight /></Link></Button></CardAction>
+          <CardAction><Button asChild variant="ghost" size="sm"><Link href="/drinks/history">History <ArrowRight /></Link></Button></CardAction>
         </CardHeader>
         <CardContent>
           <DrinkTracker compact types={drinkTypes.filter((t) => !t.archived)} sizes={drinkSizes.filter((z) => !z.archived)} recent={recentDrinks} water={drinks.water} caffeine={drinks.caffeine} kcal={drinks.kcal} goal={drinks.goal} limit={drinks.limit} />

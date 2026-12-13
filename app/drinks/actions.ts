@@ -8,6 +8,7 @@ import { DRINK_LIBRARY, drinkAmounts } from "@/lib/drinks";
 
 function refresh() {
   revalidatePath("/drinks");
+  revalidatePath("/drinks/history");
   revalidatePath("/");
   revalidatePath("/food");
 }
