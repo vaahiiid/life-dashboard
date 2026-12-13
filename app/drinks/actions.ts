@@ -23,20 +23,25 @@ function dec(fd: FormData, k: string, min: number, max: number, fallback: number
 }
 
 /** Log one drink: a type, an amount in ml (from a cup, a bottle or typed in), and decaf or not. */
-export async function logDrink(fd: FormData) {
+export async function logDrink(fd: FormData): Promise<string | null> {
   const id = str(fd, "type_id");
-  if (!id) return;
+  if (!id) return null;
   const supabase = await createClient();
   const { data: t } = await supabase.from("drink_types").select("id,name,emoji,ml,water_pct,caffeine_per_100ml,kcal_per_100ml,decaf_option,decaf_per_100ml").eq("id", id).maybeSingle();
-  if (!t) return;
+  if (!t) return null;
   const ml = int(fd, "ml", 1, 5000, t.ml);
   const decaf = str(fd, "decaf") === "1" && t.decaf_option;
-  await supabase.from("drink_logs").insert({
-    type_id: t.id, name: decaf ? `${t.name} (decaf)` : t.name, emoji: t.emoji, ml, decaf,
-    ...drinkAmounts(t, ml, decaf),
-    day: londonToday(),
-  });
+  const { data } = await supabase
+    .from("drink_logs")
+    .insert({
+      type_id: t.id, name: decaf ? `${t.name} (decaf)` : t.name, emoji: t.emoji, ml, decaf,
+      ...drinkAmounts(t, ml, decaf),
+      day: londonToday(),
+    })
+    .select("id")
+    .single();
   refresh();
+  return data?.id ?? null;
 }
 
 export async function deleteLog(fd: FormData) {

@@ -6,11 +6,11 @@ import { after } from "next/server";
 import { formatDay, formatTime } from "@/lib/dates";
 import { AREA_LABELS } from "@/lib/areas";
 import { loadInsights } from "@/lib/insights";
-import { loadDrinkDay, loadDrinkTypes } from "@/lib/drinks";
+import { loadDrinkDay, loadDrinkSizes, loadDrinkTypes, loadRecentDrinks } from "@/lib/drinks";
 import { loadFoodDay, loadFoods } from "@/lib/food";
 import { FoodPanel } from "@/components/food-panel";
 import { KIND_EMOJI, loadUpcoming, whenText, yearsText } from "@/lib/events";
-import { DrinkPanel } from "@/components/drink-panel";
+import { DrinkTracker } from "@/components/drinks/tracker";
 import { londonToday } from "@/lib/dates";
 import { addTask, completeTask } from "./actions";
 import { toggleHabit } from "./habits/actions";
@@ -50,7 +50,7 @@ export default async function TodayPage() {
   // Calendar refresh (at most every 10 minutes) runs after the page is sent, so it never slows Today down.
   if (userId) after(() => syncCalendars(supabase, userId));
   const now = new Date();
-  const [d, drinkTypes, drinks, foods, food, events] = await Promise.all([loadInsights(supabase, now), loadDrinkTypes(supabase), loadDrinkDay(supabase, londonToday(now)), loadFoods(supabase), loadFoodDay(supabase, londonToday(now)), loadUpcoming(supabase, londonToday(now))]);
+  const [d, drinkTypes, drinks, foods, food, events, drinkSizes, recentDrinks] = await Promise.all([loadInsights(supabase, now), loadDrinkTypes(supabase), loadDrinkDay(supabase, londonToday(now)), loadFoods(supabase), loadFoodDay(supabase, londonToday(now)), loadUpcoming(supabase, londonToday(now)), loadDrinkSizes(supabase), loadRecentDrinks(supabase, londonToday(now))]);
   const comingUp = events.upcoming.filter((u) => u.daysUntil <= 30).slice(0, 4);
   const dayOfYear = Math.floor((Date.parse(`${d.today}T00:00:00Z`) - Date.parse(`${d.today.slice(0, 4)}-01-01T00:00:00Z`)) / 86_400_000);
   const next = d.nextMeeting;
@@ -171,7 +171,7 @@ export default async function TodayPage() {
           <CardAction><Button asChild variant="ghost" size="sm"><Link href="/drinks">History <ArrowRight /></Link></Button></CardAction>
         </CardHeader>
         <CardContent>
-          <DrinkPanel compact types={drinkTypes.filter((t) => !t.archived)} water={drinks.water} caffeine={drinks.caffeine} goal={drinks.goal} limit={drinks.limit} />
+          <DrinkTracker compact types={drinkTypes.filter((t) => !t.archived)} sizes={drinkSizes.filter((z) => !z.archived)} recent={recentDrinks} water={drinks.water} caffeine={drinks.caffeine} kcal={drinks.kcal} goal={drinks.goal} limit={drinks.limit} />
         </CardContent>
       </Card>
       </div>

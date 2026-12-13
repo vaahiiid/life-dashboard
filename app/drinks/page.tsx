@@ -1,8 +1,9 @@
 import { X } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { formatTime, londonToday } from "@/lib/dates";
-import { DRINK_LIBRARY, loadDrinkDay, loadDrinkSizes, loadDrinkTypes } from "@/lib/drinks";
-import { DrinkPanel } from "@/components/drink-panel";
+import { DRINK_LIBRARY, loadDrinkDay, loadDrinkSizes, loadDrinkTypes, loadRecentDrinks } from "@/lib/drinks";
+import { DrinkTracker } from "@/components/drinks/tracker";
+import { drinkColor, Vessel, vesselKind } from "@/components/drinks/vessels";
 import { Progress } from "@/components/ui/progress";
 import { addFromLibrary, addSize, addType, deleteLog, removeSize, removeType, restoreSize, restoreType, saveDrinkGoals, updateSize, updateType } from "./actions";
 import { Nav } from "../nav";
@@ -10,7 +11,7 @@ import { Nav } from "../nav";
 export default async function DrinksPage() {
   const today = londonToday();
   const supabase = await createClient();
-  const [types, day, sizes] = await Promise.all([loadDrinkTypes(supabase), loadDrinkDay(supabase, today), loadDrinkSizes(supabase)]);
+  const [types, day, sizes, recent] = await Promise.all([loadDrinkTypes(supabase), loadDrinkDay(supabase, today), loadDrinkSizes(supabase), loadRecentDrinks(supabase, today)]);
   const activeSizes = sizes.filter((z) => !z.archived);
   const hiddenSizes = sizes.filter((z) => z.archived);
   const mine = new Set(types.filter((t) => !t.archived).map((t) => t.name.toLowerCase()));
@@ -25,8 +26,8 @@ export default async function DrinksPage() {
       <Nav current="drinks" />
       <h1>Drinks</h1>
 
-      <section className="card">
-        <DrinkPanel types={active} sizes={activeSizes} water={day.water} caffeine={day.caffeine} goal={day.goal} limit={day.limit} />
+      <section className="card overflow-hidden" style={{ background: "radial-gradient(120% 80% at 0% 0%, color-mix(in srgb, #38bdf8 10%, var(--card)), var(--card) 60%)" }}>
+        <DrinkTracker types={active} sizes={activeSizes} recent={recent} water={day.water} caffeine={day.caffeine} kcal={day.kcal} goal={day.goal} limit={day.limit} />
       </section>
 
       <section className="card">
@@ -37,9 +38,11 @@ export default async function DrinksPage() {
           <ul className="items">
             {day.logs.map((l) => (
               <li key={l.id}>
-                <span className="text-xl" aria-hidden>{l.emoji}</span>
+                <span className="flex h-10 w-9 items-end justify-center" aria-hidden>
+                  <Vessel kind={vesselKind("", l.ml)} color={drinkColor(l.name)} size={36} animate={false} />
+                </span>
                 <span className="title grow">
-                  {l.name} · {l.ml} ml
+                  {l.emoji} {l.name} · {l.ml >= 1000 ? `${Number((l.ml / 1000).toFixed(2))} L` : `${l.ml} ml`}
                   <br />
                   <span className="meta">{formatTime(l.at)}{l.caffeine_mg ? ` · ${l.caffeine_mg} mg caffeine` : ""}{l.kcal ? ` · ${l.kcal} kcal` : ""}</span>
                 </span>

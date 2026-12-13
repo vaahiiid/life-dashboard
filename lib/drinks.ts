@@ -101,3 +101,30 @@ export async function loadDrinkDay(supabase: SupabaseClient, today: string) {
     }),
   };
 }
+
+export type RecentDrink = { type_id: string; ml: number; decaf: boolean; count: number };
+
+/** Your most usual drinks (type, amount, decaf) from the last 2 weeks, for one-tap "again". */
+export async function loadRecentDrinks(supabase: SupabaseClient, today: string): Promise<RecentDrink[]> {
+  const { data } = await supabase
+    .from("drink_logs")
+    .select("type_id,ml,decaf,at")
+    .gte("day", addDays(today, -14))
+    .not("type_id", "is", null)
+    .order("at", { ascending: false })
+    .limit(200);
+  const by = new Map<string, RecentDrink & { last: number }>();
+  (data ?? []).forEach((r, i) => {
+    const key = `${r.type_id}|${r.ml}|${r.decaf}`;
+    const v = by.get(key);
+    if (v) v.count++;
+    else by.set(key, { type_id: r.type_id as string, ml: r.ml, decaf: !!r.decaf, count: 1, last: i });
+  });
+  return [...by.values()]
+    .sort((a, b) => b.count - a.count || a.last - b.last)
+    .slice(0, 4)
+    .map(({ last: _l, ...r }) => {
+      void _l;
+      return r;
+    });
+}
