@@ -29,13 +29,13 @@ export default async function FoodPage() {
       </section>
 
       <section className="card">
-        <div className="row-between"><h2>Protein and nutrients today</h2><a href="/insights" className="text-sm underline">Trends</a></div>
-        <MacroSummary macros={day.macros} goals={day.goals} />
+        <h2>Add food</h2>
+        <FoodSearch meal={meal} />
       </section>
 
       <section className="card">
-        <h2>Add food</h2>
-        <FoodSearch meal={meal} />
+        <div className="row-between"><h2>Protein and nutrients today</h2><a href="/insights" className="text-sm underline">Trends</a></div>
+        <MacroSummary macros={day.macros} goals={day.goals} />
       </section>
 
       <section className="card">

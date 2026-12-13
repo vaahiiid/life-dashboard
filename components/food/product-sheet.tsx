@@ -4,9 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import { motion } from "motion/react";
 import { Check, Loader2 } from "lucide-react";
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
-import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
-import { Counter } from "@/components/drinks/hero-bottle";
 import { quickAdd } from "@/app/food/actions";
 import { LIGHT_COLOUR, MEAL_LABEL, MEALS, NUTRIENTS, trafficLight } from "@/lib/food";
 import { forGrams, type Product } from "@/lib/food-product";
@@ -57,7 +55,8 @@ function EnergySplit({ p, c, f }: { p: number; c: number; f: number }) {
 }
 
 export function ProductSheet({ product, meal, onClose }: { product: Product | null; meal: string; onClose: () => void }) {
-  const [grams, setGrams] = useState(100);
+  // The amount is kept as text so the box can be emptied and retyped freely.
+  const [amount, setAmount] = useState("100");
   const [m, setM] = useState(meal);
   const [save, setSave] = useState(true);
   const [pending, start] = useTransition();
@@ -65,7 +64,7 @@ export function ProductSheet({ product, meal, onClose }: { product: Product | nu
 
   useEffect(() => {
     if (!product) return;
-    setGrams(product.servingG ?? 100);
+    setAmount(String(product.servingG ?? 100));
     setM(meal);
     setDone(false);
   }, [product, meal]);
@@ -73,17 +72,18 @@ export function ProductSheet({ product, meal, onClose }: { product: Product | nu
   if (!product) return null;
   const p = product;
   const unit = p.drink ? "ml" : "g";
+  const typed = Number(amount.replace(",", "."));
+  const grams = Number.isFinite(typed) && typed > 0 ? Math.min(5000, Math.round(typed * 10) / 10) : 0;
   const v = forGrams(p, grams);
-  const chips = [
-    ...(p.servingG ? [{ g: p.servingG, label: `1 serving · ${p.servingG}${unit}` }] : []),
-    ...(p.servingG ? [{ g: p.servingG * 2, label: "2 servings" }] : []),
-    { g: 100, label: `100${unit}` },
-    ...(!p.servingG ? [{ g: 30, label: `30${unit}` }, { g: 50, label: `50${unit}` }, { g: 200, label: `200${unit}` }] : []),
-  ];
+  const chips = p.servingG
+    ? [{ g: p.servingG, label: "1 serving", sub: `${p.servingG}${unit}` }, { g: p.servingG * 2, label: "2 servings", sub: `${p.servingG * 2}${unit}` }, { g: 100, label: `100${unit}`, sub: "label amount" }]
+    : [{ g: 50, label: `50${unit}`, sub: "small" }, { g: 100, label: `100${unit}`, sub: "label amount" }, { g: 200, label: `200${unit}`, sub: "large" }];
   const lights = (["fat_g", "sat_fat_g", "sugar_g", "salt_g"] as const).filter((k) => p.per100[k] != null);
   const missing = NUTRIENTS.filter((n) => p.per100[n.key] == null).map((n) => n.short.toLowerCase());
+  const noData = p.per100.kcal == null;
 
   function add() {
+    if (!grams || noData) return;
     const fd = new FormData();
     fd.set("name", [p.name, p.brand].filter(Boolean).join(" · ").slice(0, 80));
     fd.set("emoji", p.drink ? "🥤" : "🛒");
@@ -104,109 +104,145 @@ export function ProductSheet({ product, meal, onClose }: { product: Product | nu
     });
   }
 
+  const step = (n: number) => <span className="flex size-6 flex-none items-center justify-center rounded-full bg-[#12b76a] text-xs font-bold text-white">{n}</span>;
+
   return (
     <Drawer open onOpenChange={(o) => !o && onClose()}>
       <DrawerContent>
-        <div className="flex gap-4">
-          <motion.div initial={{ scale: 0.8, rotate: -6, opacity: 0 }} animate={{ scale: 1, rotate: 0, opacity: 1 }} className="flex size-24 flex-none items-center justify-center overflow-hidden rounded-2xl border bg-white">
+        {/* What it is */}
+        <div className="flex items-center gap-3">
+          <motion.div initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="flex size-16 flex-none items-center justify-center overflow-hidden rounded-2xl border bg-white">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            {p.image ? <img src={p.image} alt="" className="size-full object-contain" /> : <span className="text-4xl">{p.drink ? "🥤" : "🛒"}</span>}
+            {p.image ? <img src={p.image} alt="" className="size-full object-contain" /> : <span className="text-3xl">{p.drink ? "🥤" : "🛒"}</span>}
           </motion.div>
           <div className="min-w-0 flex-1">
-            <DrawerTitle className="m-0 text-xl font-bold leading-tight !text-foreground">{p.name}</DrawerTitle>
-            <DrawerDescription className="mt-0.5 text-sm text-muted-foreground">{[p.brand, p.quantity].filter(Boolean).join(" · ") || "From Open Food Facts"}</DrawerDescription>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              {p.nutriscore && <NutriScore grade={p.nutriscore} />}
-              {p.nova && <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", p.nova === 4 ? "bg-red-100 text-red-700" : "bg-emerald-100 text-emerald-700")}>{NOVA_TEXT[p.nova]}</span>}
-            </div>
+            <DrawerTitle className="m-0 text-lg font-bold leading-tight !text-foreground">{p.name}</DrawerTitle>
+            <DrawerDescription className="mt-0.5 truncate text-sm text-muted-foreground">{[p.brand, p.quantity].filter(Boolean).join(" · ") || "Found it"}</DrawerDescription>
           </div>
         </div>
 
-        {lights.length > 0 && (
-          <div className="mt-4 grid grid-cols-4 gap-2">
-            {lights.map((k) => {
-              const light = trafficLight(k, p.per100[k] ?? 0, p.drink);
-              const n = NUTRIENTS.find((x) => x.key === k)!;
-              return (
-                <div key={k} className="rounded-xl p-2 text-center" style={{ background: `color-mix(in srgb, ${LIGHT_COLOUR[light]} 16%, transparent)`, boxShadow: `inset 0 0 0 1.5px ${LIGHT_COLOUR[light]}` }}>
-                  <p className="text-[11px] font-medium">{n.short}</p>
-                  <p className="text-sm font-bold tabular-nums">{v[k]}g</p>
-                  <p className="text-[10px] font-semibold uppercase" style={{ color: LIGHT_COLOUR[light] }}>{light}</p>
-                </div>
-              );
-            })}
-          </div>
+        {noData && (
+          <p className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" style={{ whiteSpace: "normal" }}>
+            This product has no calories on file yet. Close this and use &quot;Type it in yourself&quot; with the numbers from the pack.
+          </p>
         )}
 
-        <div className="mt-4 rounded-2xl border p-4">
-          <div className="flex items-end justify-between">
-            <p className="text-4xl font-bold tabular-nums" style={{ color: "#12a26b" }}><Counter value={v.kcal} format={(x) => `${Math.round(x)}`} /> <span className="text-base font-medium text-muted-foreground">kcal</span></p>
-            <p className="text-lg font-semibold tabular-nums">{grams} {unit}</p>
-          </div>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {chips.map((c) => (
-              <button key={c.label} type="button" data-variant="ghost" onClick={() => setGrams(Math.round(c.g * 10) / 10)} className={cn("relative rounded-full border px-3 py-1.5 text-sm", grams === c.g && "border-transparent font-semibold")}>
-                {grams === c.g && <motion.span layoutId="portion-on" className="absolute inset-0 rounded-full" style={{ background: "color-mix(in srgb, #12b76a 18%, transparent)", boxShadow: "inset 0 0 0 2px #12b76a" }} />}
-                <span className="relative">{c.label}</span>
+        {/* Step 1: how much */}
+        <p className="mt-5 flex items-center gap-2 font-semibold">{step(1)} How much did you have?</p>
+        <div className="mt-2 grid grid-cols-3 gap-2">
+          {chips.map((c) => {
+            const on = grams === c.g;
+            return (
+              <button key={c.label} type="button" data-variant="ghost" onClick={() => setAmount(String(Math.round(c.g * 10) / 10))} className={cn("relative rounded-2xl border px-2 py-2.5 text-center", on && "border-transparent")}>
+                {on && <motion.span layoutId="portion-on" className="absolute inset-0 rounded-2xl" style={{ background: "color-mix(in srgb, #12b76a 16%, transparent)", boxShadow: "inset 0 0 0 2px #12b76a" }} />}
+                <span className="relative block text-sm font-semibold">{c.label}</span>
+                <span className="relative block text-xs text-muted-foreground">{c.sub}</span>
               </button>
+            );
+          })}
+        </div>
+        <label className="mt-3 flex items-center gap-3 rounded-2xl border px-3 py-2">
+          <span className="text-sm text-muted-foreground">Or type your own amount</span>
+          <input
+            type="text"
+            inputMode="decimal"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value.replace(/[^0-9.,]/g, "").slice(0, 6))}
+            onFocus={(e) => e.target.select()}
+            placeholder="0"
+            aria-label={`Amount in ${unit}`}
+            className="ml-auto !h-11 !w-24 text-right text-lg font-semibold"
+          />
+          <span className="w-6 font-semibold">{unit}</span>
+        </label>
+
+        {/* What you get */}
+        <div className="mt-4 rounded-2xl p-4" style={{ background: "color-mix(in srgb, #12b76a 8%, transparent)" }}>
+          <p className="text-xs font-medium text-muted-foreground">{grams ? `In ${grams}${unit} you get` : "Type an amount to see the numbers"}</p>
+          <div className="mt-2 grid grid-cols-4 gap-2 text-center">
+            {[
+              { label: "Calories", v: `${v.kcal}`, unit: "kcal", color: "#12a26b" },
+              { label: "Protein", v: `${v.protein_g}`, unit: "g", color: "#7a5af8" },
+              { label: "Carbs", v: `${v.carbs_g}`, unit: "g", color: "#f79009" },
+              { label: "Fat", v: `${v.fat_g}`, unit: "g", color: "#0ba5ec" },
+            ].map((x) => (
+              <div key={x.label}>
+                <motion.p key={x.v} initial={{ y: -4, opacity: 0.4 }} animate={{ y: 0, opacity: 1 }} className="text-xl font-bold tabular-nums" style={{ color: x.color }}>{x.v}<span className="text-xs font-medium"> {x.unit}</span></motion.p>
+                <p className="text-xs text-muted-foreground">{x.label}</p>
+              </div>
             ))}
           </div>
-          <Slider className="mt-3" color="#12b76a" min={5} max={Math.max(500, (p.servingG ?? 0) * 3)} step={5} value={[grams]} onValueChange={([x]) => setGrams(x)} />
-          <label className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">Or type it
-            <input type="number" inputMode="decimal" min={1} value={grams} onChange={(e) => setGrams(Math.max(1, Number(e.target.value) || 1))} className="!w-24" /> {unit}
-          </label>
+          {lights.length > 0 && grams > 0 && (
+            <div className="mt-3 flex flex-wrap justify-center gap-1.5">
+              {lights.map((k) => {
+                const light = trafficLight(k, p.per100[k] ?? 0, p.drink);
+                const n = NUTRIENTS.find((x) => x.key === k)!;
+                return (
+                  <span key={k} className="rounded-full px-2 py-0.5 text-xs font-medium" style={{ background: `color-mix(in srgb, ${LIGHT_COLOUR[light]} 18%, transparent)`, color: light === "medium" ? "#b54708" : LIGHT_COLOUR[light] }}>
+                    {n.short} {v[k]}g · {light}
+                  </span>
+                );
+              })}
+            </div>
+          )}
         </div>
 
-        <div className="mt-4 grid gap-4 sm:grid-cols-[auto_1fr]">
-          <EnergySplit p={v.protein_g} c={v.carbs_g} f={v.fat_g} />
-          <table className="w-full text-sm">
-            <thead><tr className="text-xs text-muted-foreground"><th className="text-left font-medium">Nutrition</th><th className="text-right font-medium">per 100{unit}</th><th className="text-right font-medium">yours</th><th className="text-right font-medium">RI*</th></tr></thead>
+        {/* Step 2: which meal */}
+        <p className="mt-5 flex items-center gap-2 font-semibold">{step(2)} Which meal?</p>
+        <div className="mt-2 grid grid-cols-4 gap-2">
+          {MEALS.map((x) => (
+            <button key={x} type="button" data-variant="ghost" onClick={() => setM(x)} className={cn("rounded-xl border py-2 text-sm", m === x ? "border-[#12b76a] bg-[#12b76a] font-semibold text-white" : "")}>{MEAL_LABEL[x]}</button>
+          ))}
+        </div>
+
+        <label className="mt-4 flex items-center justify-between gap-3 text-sm">
+          <span>Keep in My foods for one tap next time</span>
+          <Switch checked={save} onCheckedChange={setSave} />
+        </label>
+
+        {/* Everything else, folded away */}
+        <details className="mt-4 rounded-2xl border p-3 text-sm">
+          <summary className="cursor-pointer font-semibold">Full nutrition label, Nutri-Score and allergens</summary>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {p.nutriscore && <NutriScore grade={p.nutriscore} />}
+            {p.nova && <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", p.nova === 4 ? "bg-red-100 text-red-700" : "bg-emerald-100 text-emerald-700")}>{NOVA_TEXT[p.nova]}</span>}
+          </div>
+          <div className="mt-3"><EnergySplit p={v.protein_g} c={v.carbs_g} f={v.fat_g} /></div>
+          <table className="mt-3 w-full text-sm">
+            <thead><tr className="text-xs text-muted-foreground"><th className="text-left font-medium">Per</th><th className="text-right font-medium">100{unit}</th><th className="text-right font-medium">{grams || 0}{unit}</th><th className="text-right font-medium">RI*</th></tr></thead>
             <tbody>
               <tr className="border-t"><td>Energy</td><td className="text-right tabular-nums">{p.per100.kcal ?? "–"} kcal</td><td className="text-right font-semibold tabular-nums">{v.kcal} kcal</td><td className="text-right tabular-nums text-muted-foreground">{Math.round((v.kcal / 2000) * 100)}%</td></tr>
               {NUTRIENTS.map((n) => (
                 <tr key={n.key} className="border-t">
-                  <td className={n.label.startsWith("of which") ? "pl-3 text-muted-foreground" : ""}><span className="mr-1.5 inline-block size-2 rounded-full" style={{ background: n.color }} />{n.label}</td>
-                  <td className="text-right tabular-nums">{p.per100[n.key] ?? "–"}{p.per100[n.key] != null ? "g" : ""}</td>
+                  <td className={n.label.startsWith("of which") ? "pl-3 text-muted-foreground" : ""}>{n.label}</td>
+                  <td className="text-right tabular-nums">{p.per100[n.key] != null ? `${p.per100[n.key]}g` : "–"}</td>
                   <td className="text-right font-semibold tabular-nums">{p.per100[n.key] != null ? `${v[n.key]}g` : "–"}</td>
                   <td className="text-right tabular-nums text-muted-foreground">{p.per100[n.key] != null ? `${Math.round((v[n.key] / n.ri) * 100)}%` : ""}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+          <p className="mt-1 text-xs text-muted-foreground" style={{ whiteSpace: "normal" }}>*Share of the UK daily reference intake. {missing.length > 0 && `Not on file: ${missing.join(", ")}.`}</p>
+          {p.allergens.length > 0 && <p className="mt-2"><strong>Contains:</strong> {p.allergens.join(", ")}</p>}
+          {p.traces.length > 0 && <p className="mt-1 text-muted-foreground">May contain: {p.traces.join(", ")}</p>}
+          {p.ingredients && <p className="mt-2 text-muted-foreground" style={{ whiteSpace: "normal" }}>{p.ingredients}</p>}
+          <p className="mt-2 text-xs text-muted-foreground">Data from Open Food Facts. Check the pack when it matters.</p>
+        </details>
+
+        {/* Always visible */}
+        <div className="sticky bottom-0 -mx-5 mt-4 bg-card px-5 pb-1 pt-3">
+          <motion.button
+            type="button"
+            data-variant="hero"
+            onClick={add}
+            disabled={pending || done || noData || !grams}
+            whileTap={{ scale: 0.97 }}
+            className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl text-lg font-semibold text-white shadow-lg disabled:opacity-50"
+            style={{ background: done ? "#12b76a" : "linear-gradient(135deg,#12b76a,#465fff)" }}
+          >
+            {done ? <><Check className="size-5" /> Added to {MEAL_LABEL[m]}</> : pending ? <Loader2 className="size-5 animate-spin" /> : !grams ? "Type an amount first" : <>Add to {MEAL_LABEL[m]} · {v.kcal} kcal</>}
+          </motion.button>
         </div>
-        <p className="mt-1 text-xs text-muted-foreground" style={{ whiteSpace: "normal" }}>*RI is the UK reference intake for an average adult (2000 kcal). {missing.length > 0 && `Not on file for this product: ${missing.join(", ")}.`}</p>
-
-        {(p.allergens.length > 0 || p.ingredients) && (
-          <details className="mt-3 rounded-xl border p-3 text-sm">
-            <summary className="cursor-pointer font-semibold">Ingredients and allergens</summary>
-            {p.allergens.length > 0 && <p className="mt-2"><strong>Contains:</strong> {p.allergens.join(", ")}</p>}
-            {p.traces.length > 0 && <p className="mt-1 text-muted-foreground">May contain: {p.traces.join(", ")}</p>}
-            {p.ingredients && <p className="mt-2 text-muted-foreground" style={{ whiteSpace: "normal" }}>{p.ingredients}</p>}
-          </details>
-        )}
-
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          {MEALS.map((x) => (
-            <button key={x} type="button" data-variant="ghost" onClick={() => setM(x)} className={cn("rounded-full border px-3 py-1.5 text-sm", m === x ? "border-[#12b76a] bg-[#12b76a] font-semibold text-white" : "")}>{MEAL_LABEL[x]}</button>
-          ))}
-        </div>
-        <label className="mt-3 flex items-center justify-between gap-3 rounded-xl border p-3 text-sm">
-          <span>Save to My foods for one-tap next time</span>
-          <Switch checked={save} onCheckedChange={setSave} />
-        </label>
-
-        <motion.button
-          type="button"
-          data-variant="hero"
-          onClick={add}
-          disabled={pending || done || p.per100.kcal == null}
-          whileTap={{ scale: 0.97 }}
-          className="mt-4 flex h-14 w-full items-center justify-center gap-2 rounded-2xl text-lg font-semibold text-white shadow-lg"
-          style={{ background: done ? "#12b76a" : "linear-gradient(135deg,#12b76a,#465fff)" }}
-        >
-          {done ? <><Check className="size-5" /> Added</> : pending ? <Loader2 className="size-5 animate-spin" /> : <>Add {v.kcal} kcal · {v.protein_g}g protein</>}
-        </motion.button>
-        <p className="mt-2 text-center text-xs text-muted-foreground" style={{ whiteSpace: "normal" }}>From Open Food Facts, a free shared database. Check the pack when it matters.</p>
       </DrawerContent>
     </Drawer>
   );
