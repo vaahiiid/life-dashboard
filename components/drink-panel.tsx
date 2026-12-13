@@ -1,10 +1,11 @@
 "use client";
 
-import { useOptimistic, useState, useTransition } from "react";
+import { useEffect, useOptimistic, useState, useTransition } from "react";
 import { logDrink } from "@/app/drinks/actions";
+import { drinkAmounts, type DrinkSize, type DrinkType } from "@/lib/drinks";
 import { cn } from "@/lib/utils";
 
-type T = { id: string; name: string; emoji: string; ml: number; water_pct: number; caffeine_mg: number };
+type T = Pick<DrinkType, "id" | "name" | "emoji" | "ml" | "water_pct" | "caffeine_per_100ml" | "kcal_per_100ml" | "decaf_option" | "decaf_per_100ml">;
 
 function litres(ml: number) {
   return ml >= 1000 ? `${Number((ml / 1000).toFixed(2))} L` : `${ml} ml`;
@@ -48,29 +49,56 @@ export function Glass({ pct, size = 150 }: { pct: number; size?: number }) {
   );
 }
 
-export function DrinkPanel({ types, water, caffeine, goal, limit, compact = false }: { types: T[]; water: number; caffeine: number; goal: number; limit: number; compact?: boolean }) {
-  const [times, setTimes] = useState(1);
+export function DrinkPanel({ types, sizes = [], water, caffeine, goal, limit, compact = false }: { types: T[]; sizes?: DrinkSize[]; water: number; caffeine: number; goal: number; limit: number; compact?: boolean }) {
+  // Size: "usual" (each drink's own size), a cup or bottle, or a typed amount.
+  const [pick, setPick] = useState<string>("usual");
+  const [custom, setCustom] = useState("");
+  const [unit, setUnit] = useState<"ml" | "l">("ml");
+  const [decaf, setDecaf] = useState(false);
   const [, start] = useTransition();
   const [state, add] = useOptimistic({ water, caffeine }, (s, t: { w: number; c: number }) => ({ water: s.water + t.w, caffeine: s.caffeine + t.c }));
   const [last, setLast] = useState<string | null>(null);
   const pct = state.water / goal;
   const done = state.water >= goal;
 
+  // Remember the last cup you used on this phone.
+  useEffect(() => {
+    const saved = localStorage.getItem("drink-size");
+    if (saved && (saved === "usual" || saved === "custom" || sizes.some((z) => z.id === saved))) setPick(saved);
+    setCustom(localStorage.getItem("drink-custom") ?? "");
+    setUnit(localStorage.getItem("drink-unit") === "l" ? "l" : "ml");
+  }, [sizes]);
+  function choose(id: string) {
+    setPick(id);
+    localStorage.setItem("drink-size", id);
+  }
+
+  const customMl = (() => {
+    const n = Number(custom.replace(",", "."));
+    return Number.isFinite(n) && n > 0 ? Math.min(5000, Math.round(unit === "l" ? n * 1000 : n)) : 0;
+  })();
+  const chosen = sizes.find((z) => z.id === pick);
+  const mlFor = (t: T) => (compact || pick === "usual" ? t.ml : pick === "custom" ? customMl || t.ml : chosen?.ml ?? t.ml);
+
   function tap(t: T) {
-    const ml = Math.round(t.ml * times);
-    setLast(`${t.emoji} +${ml} ml ${t.name}`);
+    const ml = mlFor(t);
+    const dc = decaf && t.decaf_option;
+    const a = drinkAmounts(t, ml, dc);
+    setLast(`${t.emoji} +${litres(ml)} ${t.name}${dc ? " (decaf)" : ""}`);
     start(async () => {
-      add({ w: Math.round((ml * t.water_pct) / 100), c: Math.round(t.caffeine_mg * times) });
+      add({ w: a.water_ml, c: a.caffeine_mg });
       const fd = new FormData();
       fd.set("type_id", t.id);
-      fd.set("times", String(times));
+      fd.set("ml", String(ml));
+      if (dc) fd.set("decaf", "1");
       await logDrink(fd);
     });
   }
 
   const shown = compact ? types.slice(0, 4) : types;
+  const chip = (on: boolean) => cn("rounded-full border px-3 py-1 text-sm transition", on ? "border-[#0ba5ec] bg-[#0ba5ec] font-semibold text-white" : "bg-card text-muted-foreground hover:bg-muted");
   return (
-    <div className={cn("flex gap-5", compact ? "items-center" : "flex-col items-center sm:flex-row sm:items-center")}>
+    <div className={cn("flex gap-5", compact ? "items-center" : "flex-col items-center sm:flex-row sm:items-start")}>
       <div className="relative flex flex-none flex-col items-center">
         <Glass pct={pct} size={compact ? 120 : 190} />
         {done && <span className="goal-pop absolute -top-2 right-0 text-2xl" aria-hidden>🎉</span>}
@@ -83,24 +111,67 @@ export function DrinkPanel({ types, water, caffeine, goal, limit, compact = fals
           {done ? "Goal reached. Well done!" : `${litres(goal - state.water)} to go`} · ☕ {state.caffeine} mg caffeine{state.caffeine > limit ? " (over your limit)" : ""}
         </p>
         {!compact && (
-          <div className="mt-3 inline-flex rounded-full border p-0.5 text-sm" role="group" aria-label="Size">
-            {[0.5, 1, 1.5, 2].map((x) => (
-              <button key={x} type="button" data-variant="ghost" onClick={() => setTimes(x)} className={cn("rounded-full px-3 py-1", times === x ? "bg-secondary font-semibold text-secondary-foreground" : "text-muted-foreground")}>
-                {x === 0.5 ? "½" : x === 1.5 ? "1½" : x}×
-              </button>
-            ))}
-          </div>
+          <>
+            <p className="mt-3 mb-1 text-xs font-medium text-muted-foreground">1. Cup or bottle</p>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Cup or bottle">
+              <button type="button" data-variant="ghost" onClick={() => choose("usual")} className={chip(pick === "usual")}>Usual size</button>
+              {sizes.map((z) => (
+                <button key={z.id} type="button" data-variant="ghost" onClick={() => choose(z.id)} className={chip(pick === z.id)}>
+                  {z.emoji} {z.name} · {litres(z.ml)}
+                </button>
+              ))}
+              <button type="button" data-variant="ghost" onClick={() => choose("custom")} className={chip(pick === "custom")}>✏️ Type amount</button>
+            </div>
+            {pick === "custom" && (
+              <div className="mt-2 flex items-center gap-2">
+                <input
+                  inputMode="decimal"
+                  value={custom}
+                  onChange={(e) => {
+                    setCustom(e.target.value);
+                    localStorage.setItem("drink-custom", e.target.value);
+                  }}
+                  placeholder={unit === "l" ? "e.g. 1.5" : "e.g. 450"}
+                  aria-label="Amount"
+                  style={{ width: 110 }}
+                />
+                <select
+                  value={unit}
+                  onChange={(e) => {
+                    const u = e.target.value === "l" ? "l" : "ml";
+                    setUnit(u);
+                    localStorage.setItem("drink-unit", u);
+                  }}
+                  aria-label="Unit"
+                  style={{ width: 80 }}
+                >
+                  <option value="ml">ml</option>
+                  <option value="l">litres</option>
+                </select>
+                {!customMl && <span className="meta">type an amount</span>}
+              </div>
+            )}
+            <p className="mt-3 mb-1 text-xs font-medium text-muted-foreground">2. Tap the drink</p>
+            <label className="mb-2 inline-flex cursor-pointer items-center gap-2 text-sm" style={{ display: "inline-flex", flexDirection: "row" }}>
+              <input type="checkbox" checked={decaf} onChange={(e) => setDecaf(e.target.checked)} />
+              Decaf (coffee and tea)
+            </label>
+          </>
         )}
-        <div className={cn("mt-3 grid gap-2", compact ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-3")}>
-          {shown.map((t) => (
-            <button key={t.id} type="button" data-variant="outline" onClick={() => tap(t)} className="drink-btn flex items-center gap-2 rounded-xl border bg-card px-3 py-2 text-left hover:bg-muted">
-              <span className="text-xl" aria-hidden>{t.emoji}</span>
-              <span className="min-w-0">
-                <span className="block truncate text-sm font-medium">{t.name}</span>
-                <span className="block text-xs text-muted-foreground">{Math.round(t.ml * times)} ml</span>
-              </span>
-            </button>
-          ))}
+        <div className={cn("grid gap-2", compact ? "mt-3 grid-cols-2" : "grid-cols-2 sm:grid-cols-3")}>
+          {shown.map((t) => {
+            const ml = mlFor(t);
+            const a = drinkAmounts(t, ml, decaf && t.decaf_option);
+            return (
+              <button key={t.id} type="button" data-variant="outline" onClick={() => tap(t)} className="drink-btn flex items-center gap-2 rounded-xl border bg-card px-3 py-2 text-left hover:bg-muted">
+                <span className="text-xl" aria-hidden>{t.emoji}</span>
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-medium">{t.name}{decaf && t.decaf_option && !compact ? " (decaf)" : ""}</span>
+                  <span className="block text-xs text-muted-foreground">{litres(ml)}{a.caffeine_mg ? ` · ${a.caffeine_mg} mg` : ""}</span>
+                </span>
+              </button>
+            );
+          })}
         </div>
         {last && <p key={last + state.water} className="drink-toast meta mt-2">{last} added</p>}
       </div>
