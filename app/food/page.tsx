@@ -1,9 +1,10 @@
 import { X } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { formatTime, londonToday } from "@/lib/dates";
-import { loadFoodDay, loadFoods, MEAL_LABEL, MEALS, mealNow } from "@/lib/food";
+import { loadFoodDay, loadFoods, MEAL_LABEL, MEALS, mealNow, NUTRIENTS } from "@/lib/food";
+import { MacroSummary } from "@/components/food/macros";
 import { FoodPanel } from "@/components/food-panel";
-import { deleteFoodLog, quickAdd, removeFood, restoreFood, saveFoodGoals, updateFood } from "./actions";
+import { deleteFoodLog, removeFood, restoreFood, saveFoodGoals, updateFood } from "./actions";
 import { FoodSearch } from "./food-search";
 import { Nav } from "../nav";
 
@@ -28,21 +29,13 @@ export default async function FoodPage() {
       </section>
 
       <section className="card">
+        <div className="row-between"><h2>Protein and nutrients today</h2><a href="/insights" className="text-sm underline">Trends</a></div>
+        <MacroSummary macros={day.macros} goals={day.goals} />
+      </section>
+
+      <section className="card">
         <h2>Add food</h2>
         <FoodSearch meal={meal} />
-        <form action={quickAdd} className="flex flex-wrap items-end gap-2" style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--line)" }}>
-          <label className="text-xs">Icon<input name="emoji" placeholder="🍽️" style={{ width: 52 }} /></label>
-          <label className="text-xs" style={{ flex: "2 1 140px" }}>Or type it in<input name="name" placeholder="e.g. Chicken wrap" /></label>
-          <label className="text-xs">kcal<input name="kcal" inputMode="numeric" required style={{ width: 76 }} /></label>
-          <label className="text-xs">Protein g<input name="protein_g" inputMode="decimal" style={{ width: 76 }} /></label>
-          <label className="text-xs">Meal
-            <select name="meal" defaultValue={meal}>
-              {MEALS.map((m) => <option key={m} value={m}>{MEAL_LABEL[m]}</option>)}
-            </select>
-          </label>
-          <label className="flex items-center gap-1 text-xs"><input type="checkbox" name="save" /> Save to My foods</label>
-          <button>Add</button>
-        </form>
       </section>
 
       <section className="card">
@@ -53,12 +46,12 @@ export default async function FoodPage() {
           if (!rows.length) return null;
           return (
             <div key={m} style={{ marginBottom: 10 }}>
-              <div className="row-between"><strong>{MEAL_LABEL[m]}</strong><span className="meta">{rows.reduce((a, r) => a + r.kcal, 0)} kcal</span></div>
+              <div className="row-between"><strong>{MEAL_LABEL[m]}</strong><span className="meta">{rows.reduce((a, r) => a + r.kcal, 0)} kcal · {Math.round(rows.reduce((a, r) => a + r.protein_g, 0))}g protein</span></div>
               <ul className="items">
                 {rows.map((l) => (
                   <li key={l.id}>
                     <span className="text-xl" aria-hidden>{l.emoji}</span>
-                    <span className="title grow">{l.name}<br /><span className="meta">{formatTime(l.at)} · {l.kcal} kcal{Number(l.protein_g) ? ` · ${Number(l.protein_g)} g protein` : ""}</span></span>
+                    <span className="title grow">{l.name}<br /><span className="meta">{formatTime(l.at)}{l.grams ? ` · ${Number(l.grams)} g` : ""} · {l.kcal} kcal{l.protein_g ? ` · P ${l.protein_g}g` : ""}{l.carbs_g ? ` · C ${l.carbs_g}g` : ""}{l.fat_g ? ` · F ${l.fat_g}g` : ""}</span></span>
                     <form action={deleteFoodLog}>
                       <input type="hidden" name="id" value={l.id} />
                       <button data-variant="ghost" aria-label={`Remove ${l.name}`} className="flex size-9 items-center justify-center rounded-md text-muted-foreground hover:text-destructive"><X className="size-4" /></button>
@@ -98,8 +91,15 @@ export default async function FoodPage() {
                 <label className="text-xs" style={{ flex: "2 1 120px" }}>Name<input name="name" defaultValue={f.name} required /></label>
                 <label className="text-xs">Portion<input name="portion" defaultValue={f.portion ?? ""} placeholder="1 bowl" style={{ width: 90 }} /></label>
                 <label className="text-xs">kcal<input name="kcal" defaultValue={f.kcal} inputMode="numeric" style={{ width: 70 }} /></label>
-                <label className="text-xs">Protein g<input name="protein_g" defaultValue={Number(f.protein_g)} inputMode="decimal" style={{ width: 70 }} /></label>
                 <label className="text-xs">Order<input name="sort" defaultValue={f.sort} inputMode="numeric" style={{ width: 56 }} /></label>
+                <details className="w-full text-xs">
+                  <summary className="cursor-pointer text-muted-foreground">Nutrition per portion: P {f.protein_g}g · C {f.carbs_g}g · F {f.fat_g}g{f.barcode ? ` · barcode ${f.barcode}` : ""}</summary>
+                  <div className="mt-2 grid grid-cols-4 gap-2 sm:grid-cols-7">
+                    {NUTRIENTS.map((n) => (
+                      <label key={n.key} className="text-xs">{n.short} g<input name={n.key} defaultValue={f[n.key]} inputMode="decimal" className="w-full" /></label>
+                    ))}
+                  </div>
+                </details>
                 <button data-variant="outline" className="h-10 rounded-md border px-3 text-sm">Save</button>
               </form>
               <form action={removeFood}>
@@ -126,9 +126,15 @@ export default async function FoodPage() {
         <h2>Goals</h2>
         <form action={saveFoodGoals} className="flex flex-wrap items-end gap-3">
           <label>Calories a day<input name="calorie_goal" defaultValue={day.goal} inputMode="numeric" style={{ width: 120 }} /></label>
-          <label>Protein a day (g, 0 = none)<input name="protein_goal_g" defaultValue={day.proteinGoal} inputMode="numeric" style={{ width: 120 }} /></label>
+          <label>Protein a day (g)<input name="protein_goal_g" defaultValue={day.goals.protein} inputMode="numeric" style={{ width: 110 }} /></label>
+          <label>Carbs a day (g)<input name="carbs_goal_g" defaultValue={day.goals.carbs} inputMode="numeric" style={{ width: 110 }} /></label>
+          <label>Fat a day (g)<input name="fat_goal_g" defaultValue={day.goals.fat} inputMode="numeric" style={{ width: 110 }} /></label>
+          <label>Fibre a day (g)<input name="fibre_goal_g" defaultValue={day.goals.fibre} inputMode="numeric" style={{ width: 110 }} /></label>
+          <label>Sugar limit (g)<input name="sugar_limit_g" defaultValue={day.goals.sugar} inputMode="numeric" style={{ width: 110 }} /></label>
+          <label>Salt limit (g)<input name="salt_limit_g" defaultValue={day.goals.salt} inputMode="decimal" style={{ width: 110 }} /></label>
           <button>Save</button>
         </form>
+        <p className="meta" style={{ marginTop: 8, whiteSpace: "normal" }}>0 means no goal; the rings then compare with the UK reference intake (protein 50g, carbs 260g, fat 70g, sugar 90g). NHS advice: fibre 30g a day, salt no more than 6g. For muscle, many gym-goers aim for about 1.6g protein per kg of body weight.</p>
       </section>
     </>
   );

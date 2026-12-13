@@ -102,11 +102,26 @@ export default async function InsightsPage({ searchParams }: { searchParams: Pro
         <div className="stat-grid">
           <Stat k="Calories a day" v={c.foodDays ? kcal(c.kcalAvg) : "–"} d={<Delta now={c.kcalAvg} before={p.kcalAvg} better="none" fmt={kcal} />} />
           <Stat k="Days within goal" v={`${c.kcalInGoalDays} of ${c.foodDays}`} d={`Goal ${kcal(ins.goals.kcal)}, days you logged`} />
-          <Stat k="Protein a day" v={c.foodDays ? `${whole(c.proteinAvg)} g` : "–"} d={ins.goals.protein ? `Goal ${ins.goals.protein} g` : <Delta now={c.proteinAvg} before={p.proteinAvg} better="up" />} />
           <Stat k="Days logged" v={`${c.foodDays} of ${c.days}`} />
         </div>
         <h3 className="meta" style={{ margin: "14px 0 4px" }}>Calories a day (food and drinks){ins.bucketUnit === "day" ? "" : `, average per ${unitWord}`}</h3>
         <TrendChart points={ins.buckets.map((b) => ({ label: b.label, title: b.title, value: b.kcal }))} color="#f79009" format={kcal} goal={ins.goals.kcal} goalLabel={`Goal ${kcal(ins.goals.kcal)}`} />
+      </section>
+
+      <section className="card">
+        <h2>Protein and nutrients</h2>
+        <div className="stat-grid">
+          <Stat k="Protein a day" v={c.foodDays ? `${whole(c.proteinAvg)} g` : "–"} d={<Delta now={c.proteinAvg} before={p.proteinAvg} better="up" fmt={(v) => `${whole(v)} g`} />} />
+          <Stat k="Protein goal hit" v={ins.goals.protein ? `${c.proteinGoalDays} of ${c.foodDays} days` : "–"} d={ins.goals.protein ? `Goal ${ins.goals.protein} g` : "Set a goal on Calories"} />
+          <Stat k="Carbs a day" v={c.foodDays ? `${whole(c.carbsAvg)} g` : "–"} d={<Delta now={c.carbsAvg} before={p.carbsAvg} better="none" fmt={(v) => `${whole(v)} g`} />} />
+          <Stat k="Fat a day" v={c.foodDays ? `${whole(c.fatAvg)} g` : "–"} d={<Delta now={c.fatAvg} before={p.fatAvg} better="none" fmt={(v) => `${whole(v)} g`} />} />
+          <Stat k="Fibre a day" v={c.foodDays ? `${whole(c.fibreAvg)} g` : "–"} d={`Aim ${ins.goals.fibre} g`} />
+          <Stat k="Sugar a day" v={c.foodDays ? `${whole(c.sugarAvg)} g` : "–"} d={<Delta now={c.sugarAvg} before={p.sugarAvg} better="down" fmt={(v) => `${whole(v)} g`} />} />
+          <Stat k="Salt a day" v={c.foodDays ? `${(Math.round(c.saltAvg * 10) / 10).toLocaleString("en-GB")} g` : "–"} d={`Limit ${ins.goals.salt} g`} />
+        </div>
+        <h3 className="meta" style={{ margin: "14px 0 4px" }}>Protein a day{ins.bucketUnit === "day" ? "" : `, average per ${unitWord}`}</h3>
+        <TrendChart points={ins.buckets.map((b) => ({ label: b.label, title: b.title, value: b.protein }))} color="#7a5af8" format={(v) => `${whole(v)} g`} {...(ins.goals.protein ? { goal: ins.goals.protein, goalLabel: `Goal ${ins.goals.protein} g` } : {})} />
+        <p className="meta" style={{ marginTop: 6, whiteSpace: "normal" }}>Averages count only days you logged food. Older entries from before scanning only had calories and protein.</p>
       </section>
 
       <section className="card">

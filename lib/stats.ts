@@ -68,6 +68,11 @@ type Day = {
   caffeine: number;
   kcal: number;
   protein: number;
+  carbs: number;
+  fat: number;
+  fibre: number;
+  sugar: number;
+  salt: number;
   foodLogged: boolean;
   drinkLogged: boolean;
   gym: number; // sessions done
@@ -79,7 +84,7 @@ type Day = {
 };
 
 function emptyDay(): Day {
-  return { water: 0, caffeine: 0, kcal: 0, protein: 0, foodLogged: false, drinkLogged: false, gym: 0, gymMin: 0, gymPlanned: 0, habitDue: 0, habitDone: 0, tasksDone: 0 };
+  return { water: 0, caffeine: 0, kcal: 0, protein: 0, carbs: 0, fat: 0, fibre: 0, sugar: 0, salt: 0, foodLogged: false, drinkLogged: false, gym: 0, gymMin: 0, gymPlanned: 0, habitDue: 0, habitDone: 0, tasksDone: 0 };
 }
 
 export type HabitStat = { id: string; title: string; due: number; done: number; best: number };
@@ -92,6 +97,12 @@ export type Summary = {
   caffeineAvg: number;
   kcalAvg: number;
   proteinAvg: number;
+  carbsAvg: number;
+  fatAvg: number;
+  fibreAvg: number;
+  sugarAvg: number;
+  saltAvg: number;
+  proteinGoalDays: number;
   foodDays: number;
   kcalInGoalDays: number;
   gym: number;
@@ -110,7 +121,7 @@ export type Summary = {
   bestGymStreakWeeks: number;
 };
 
-export type Bucket = { label: string; title: string; from: string; to: string; water: number; kcal: number | null; gym: number; habitPct: number | null; tasks: number; spend: number };
+export type Bucket = { label: string; title: string; from: string; to: string; water: number; kcal: number | null; protein: number | null; gym: number; habitPct: number | null; tasks: number; spend: number };
 
 export type Insights = {
   cur: Summary;
@@ -120,7 +131,7 @@ export type Insights = {
   habits: HabitStat[];
   gymVsRest: { gymDays: number; restDays: number; kcalGym: number | null; kcalRest: number | null; waterGym: number | null; waterRest: number | null; proteinGym: number | null; proteinRest: number | null; habitGym: number | null; habitRest: number | null };
   weekdays: { name: string; water: number | null; kcal: number | null; gym: number; tasks: number }[];
-  goals: { water: number; kcal: number; protein: number };
+  goals: { water: number; kcal: number; protein: number; fibre: number; salt: number };
   firstDay: string | null;
 };
 
@@ -144,9 +155,9 @@ export async function loadInsights(db: SupabaseClient, r: Range): Promise<Insigh
   const hi = r.to;
   const hiNext = addDays(hi, 1);
   const [profile, drinks, foods, workouts, habits, checks, tasks, money, bank, trips, jobs] = await Promise.all([
-    db.from("profiles").select("water_goal_ml,calorie_goal,protein_goal_g").maybeSingle(),
+    db.from("profiles").select("water_goal_ml,calorie_goal,protein_goal_g,fibre_goal_g,salt_limit_g").maybeSingle(),
     all<{ day: string; water_ml: number; caffeine_mg: number; kcal: number }>((a, b) => db.from("drink_logs").select("day,water_ml,caffeine_mg,kcal").gte("day", lo).lte("day", hi).order("day").range(a, b)),
-    all<{ day: string; kcal: number; protein_g: number }>((a, b) => db.from("food_logs").select("day,kcal,protein_g").gte("day", lo).lte("day", hi).order("day").range(a, b)),
+    all<{ day: string; kcal: number; protein_g: number; carbs_g: number; fat_g: number; fibre_g: number; sugar_g: number; salt_g: number }>((a, b) => db.from("food_logs").select("day,kcal,protein_g,carbs_g,fat_g,fibre_g,sugar_g,salt_g").gte("day", lo).lte("day", hi).order("day").range(a, b)),
     all<{ day: string; done: boolean; duration_min: number | null }>((a, b) => db.from("workouts").select("day,done,duration_min").gte("day", lo).lte("day", hi).order("day").range(a, b)),
     db.from("habits").select("id,title,weekdays,archived,created_at").order("created_at"),
     all<{ habit_id: string; day: string }>((a, b) => db.from("habit_checks").select("habit_id,day").gte("day", lo).lte("day", hi).order("day").range(a, b)),
@@ -161,6 +172,8 @@ export async function loadInsights(db: SupabaseClient, r: Range): Promise<Insigh
     water: Number(profile.data?.water_goal_ml ?? 2000),
     kcal: Number(profile.data?.calorie_goal ?? 2000),
     protein: Number(profile.data?.protein_goal_g ?? 0),
+    fibre: Number(profile.data?.fibre_goal_g ?? 30),
+    salt: Number(profile.data?.salt_limit_g ?? 6),
   };
 
   // One row per day across both periods.
@@ -181,6 +194,11 @@ export async function loadInsights(db: SupabaseClient, r: Range): Promise<Insigh
     const v = day(x.day);
     v.kcal += Number(x.kcal);
     v.protein += Number(x.protein_g);
+    v.carbs += Number(x.carbs_g ?? 0);
+    v.fat += Number(x.fat_g ?? 0);
+    v.fibre += Number(x.fibre_g ?? 0);
+    v.sugar += Number(x.sugar_g ?? 0);
+    v.salt += Number(x.salt_g ?? 0);
     v.foodLogged = true;
   }
   for (const w of workouts) {
@@ -243,6 +261,12 @@ export async function loadInsights(db: SupabaseClient, r: Range): Promise<Insigh
       caffeineAvg: drinkDays.length ? sum(drinkDays, "caffeine") / drinkDays.length : 0,
       kcalAvg: foodDays.length ? sum(foodDays, "kcal") / foodDays.length : 0,
       proteinAvg: foodDays.length ? sum(foodDays, "protein") / foodDays.length : 0,
+      carbsAvg: foodDays.length ? sum(foodDays, "carbs") / foodDays.length : 0,
+      fatAvg: foodDays.length ? sum(foodDays, "fat") / foodDays.length : 0,
+      fibreAvg: foodDays.length ? sum(foodDays, "fibre") / foodDays.length : 0,
+      sugarAvg: foodDays.length ? sum(foodDays, "sugar") / foodDays.length : 0,
+      saltAvg: foodDays.length ? sum(foodDays, "salt") / foodDays.length : 0,
+      proteinGoalDays: goals.protein ? foodDays.filter((x) => x.protein >= goals.protein).length : 0,
       foodDays: foodDays.length,
       kcalInGoalDays: foodDays.filter((x) => x.kcal <= goals.kcal).length,
       gym: sum(ds, "gym"),
@@ -287,6 +311,7 @@ export async function loadInsights(db: SupabaseClient, r: Range): Promise<Insigh
       to: b,
       water: drank.length ? drank.reduce((s, x) => s + x.water, 0) / drank.length : 0,
       kcal: ate.length ? ate.reduce((s, x) => s + x.kcal, 0) / ate.length : null,
+      protein: ate.length ? ate.reduce((s, x) => s + x.protein, 0) / ate.length : null,
       gym: ds.reduce((s, x) => s + x.gym, 0),
       habitPct: due ? Math.round((ds.reduce((s, x) => s + x.habitDone, 0) / due) * 100) : null,
       tasks: ds.reduce((s, x) => s + x.tasksDone, 0),

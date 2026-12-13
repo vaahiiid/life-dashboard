@@ -18,7 +18,7 @@ Stack: Next.js (screens) · Supabase, London region (database + login) · Vercel
 
 ## Where it runs
 
-- Supabase project `life-dashboard` in the "Personal" organisation, London region. Schema 0001 to 0016 applied on 12 Dec 2026.
+- Supabase project `life-dashboard` in the "Personal" organisation, London region. Schema 0001 to 0017 applied on 12 Dec 2026.
 - Vercel project `life-dashboard` (Hobby), deployed from the `main` branch.
 
 ## One-time setup (about 30 minutes)
