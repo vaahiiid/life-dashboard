@@ -10,7 +10,8 @@ import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { Counter, HeroBottle } from "./hero-bottle";
-import { drinkColor, Vessel, vesselKind } from "./vessels";
+import { Vessel } from "./vessels";
+import { drinkColor, vesselKind } from "@/lib/drink-visuals";
 
 type T = Pick<DrinkType, "id" | "name" | "emoji" | "ml" | "water_pct" | "caffeine_per_100ml" | "kcal_per_100ml" | "decaf_option" | "decaf_per_100ml">;
 

@@ -2,7 +2,8 @@ import Link from "next/link";
 import { ArrowLeft, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { addDays, formatTime, londonToday } from "@/lib/dates";
-import { drinkColor, Vessel, vesselKind } from "@/components/drinks/vessels";
+import { Vessel } from "@/components/drinks/vessels";
+import { drinkColor, vesselKind } from "@/lib/drink-visuals";
 import { deleteLog } from "../actions";
 import { Nav } from "../../nav";
 
