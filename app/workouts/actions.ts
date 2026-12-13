@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { addDays } from "@/lib/dates";
+import { addDays, londonToday } from "@/lib/dates";
+import { normaliseTemplate, SET_COLS, type SetRow, type TemplateItem } from "@/lib/gym";
 
 const KINDS = ["gym", "crossfit", "other"];
 
@@ -12,8 +13,9 @@ function s(fd: FormData, k: string) {
 }
 
 function refresh() {
-  revalidatePath("/workouts");
+  revalidatePath("/workouts", "layout");
   revalidatePath("/");
+  revalidatePath("/insights");
 }
 
 export async function addWorkout(fd: FormData) {
@@ -54,7 +56,7 @@ export async function copyLastWeek(fd: FormData) {
   const supabase = await createClient();
   const { data: prev } = await supabase
     .from("workouts")
-    .select("day,kind,notes,duration_min")
+    .select("day,kind,notes,duration_min,template")
     .gte("day", addDays(week, -7))
     .lt("day", week);
   const { data: existing } = await supabase
@@ -111,6 +113,7 @@ function weekday(fd: FormData) {
 
 function refreshPlan() {
   revalidatePath("/workouts/plan");
+  revalidatePath("/workouts");
 }
 
 export async function addPlanItem(fd: FormData) {
@@ -146,7 +149,7 @@ export async function fillWeekFromPlan(fd: FormData) {
   const week = s(fd, "week");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(week)) return;
   const supabase = await createClient();
-  const { data: plan } = await supabase.from("workout_plan").select("weekday,kind,notes,duration_min");
+  const { data: plan } = await supabase.from("workout_plan").select("weekday,kind,notes,duration_min,template");
   const { data: existing } = await supabase
     .from("workouts")
     .select("day,kind")
@@ -154,8 +157,202 @@ export async function fillWeekFromPlan(fd: FormData) {
     .lt("day", addDays(week, 7));
   const have = new Set((existing ?? []).map((w) => `${w.day}|${w.kind}`));
   const rows = (plan ?? [])
-    .map((p) => ({ day: addDays(week, p.weekday - 1), kind: p.kind, notes: p.notes, duration_min: p.duration_min }))
+    .map((p) => ({ day: addDays(week, p.weekday - 1), kind: p.kind, notes: p.notes, duration_min: p.duration_min, template: p.template ?? [] }))
     .filter((w) => !have.has(`${w.day}|${w.kind}`));
   if (rows.length) await supabase.from("workouts").insert(rows);
   refresh();
+}
+
+/* ---------- Gym v2: sessions, sets, exercises (called from the app, not forms) ---------- */
+
+const UUID = /^[0-9a-f-]{36}$/i;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const num = (v: unknown, min: number, max: number, dp = 0) => {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(String(v).replace(",", "."));
+  if (!Number.isFinite(n)) return null;
+  const f = 10 ** dp;
+  return Math.min(max, Math.max(min, Math.round(n * f) / f));
+};
+
+export async function createSession(input: { day: string; kind: string; notes?: string | null; template?: TemplateItem[]; start?: boolean }) {
+  if (!DAY.test(input.day)) return null;
+  const db = await createClient();
+  const { data } = await db
+    .from("workouts")
+    .insert({ day: input.day, kind: KINDS.includes(input.kind) ? input.kind : "gym", notes: input.notes?.trim().slice(0, 80) || null, template: normaliseTemplate(input.template ?? []) })
+    .select("id")
+    .single();
+  if (data?.id && input.start) await startSession(data.id);
+  refresh();
+  return data?.id ?? null;
+}
+
+/** The latest finished sets of an exercise (from before this session), for the "Previous" column. */
+async function previousSets(db: Awaited<ReturnType<typeof createClient>>, exerciseId: string, notWorkout: string) {
+  const { data } = await db
+    .from("workout_sets")
+    .select("workout_id,set_no,weight_kg,reps,seconds,distance_m,created_at")
+    .eq("exercise_id", exerciseId)
+    .eq("done", true)
+    .neq("workout_id", notWorkout)
+    .order("created_at", { ascending: false })
+    .limit(30);
+  const rows = data ?? [];
+  const last = rows[0]?.workout_id;
+  return rows.filter((r) => r.workout_id === last).sort((a, b) => a.set_no - b.set_no);
+}
+
+export async function startSession(id: string) {
+  if (!UUID.test(id)) return;
+  const db = await createClient();
+  const { data: w } = await db.from("workouts").select("id,started_at,template").eq("id", id).maybeSingle();
+  if (!w) return;
+  if (!w.started_at) await db.from("workouts").update({ started_at: new Date().toISOString(), day: londonToday() }).eq("id", id);
+  const { count } = await db.from("workout_sets").select("id", { count: "exact", head: true }).eq("workout_id", id);
+  if (!count) {
+    const rows: Record<string, unknown>[] = [];
+    const template = normaliseTemplate(w.template);
+    for (const [pos, t] of template.entries()) {
+      const prev = await previousSets(db, t.exercise_id, id);
+      for (let k = 1; k <= t.sets; k++) {
+        const p = prev[k - 1] ?? prev[prev.length - 1];
+        rows.push({ workout_id: id, exercise_id: t.exercise_id, position: pos, set_no: k, weight_kg: t.weight_kg ?? p?.weight_kg ?? null, reps: t.reps ?? p?.reps ?? null, seconds: p?.seconds ?? null, distance_m: p?.distance_m ?? null });
+      }
+    }
+    if (rows.length) await db.from("workout_sets").insert(rows);
+  }
+  refresh();
+}
+
+export async function addExercise(workoutId: string, exerciseId: string, position: number): Promise<SetRow[]> {
+  if (!UUID.test(workoutId) || !UUID.test(exerciseId)) return [];
+  const db = await createClient();
+  const prev = await previousSets(db, exerciseId, workoutId);
+  const n = Math.max(1, Math.min(prev.length || 3, 8));
+  const rows = Array.from({ length: n }, (_, k) => {
+    const p = prev[k];
+    return { workout_id: workoutId, exercise_id: exerciseId, position, set_no: k + 1, weight_kg: p?.weight_kg ?? null, reps: p?.reps ?? null, seconds: p?.seconds ?? null, distance_m: p?.distance_m ?? null };
+  });
+  const { data } = await db.from("workout_sets").insert(rows).select(SET_COLS);
+  refresh();
+  return (data ?? []) as SetRow[];
+}
+
+export async function addSet(workoutId: string, exerciseId: string, position: number, setNo: number, from?: Partial<SetRow>): Promise<SetRow | null> {
+  if (!UUID.test(workoutId) || !UUID.test(exerciseId)) return null;
+  const db = await createClient();
+  const { data } = await db
+    .from("workout_sets")
+    .insert({ workout_id: workoutId, exercise_id: exerciseId, position, set_no: setNo, weight_kg: num(from?.weight_kg, 0, 1000, 2), reps: num(from?.reps, 0, 1000), seconds: num(from?.seconds, 0, 86400), distance_m: num(from?.distance_m, 0, 1000000, 1) })
+    .select(SET_COLS)
+    .single();
+  refresh();
+  return (data as SetRow) ?? null;
+}
+
+export async function patchSet(id: string, p: Partial<Pick<SetRow, "weight_kg" | "reps" | "seconds" | "distance_m" | "done" | "warmup">>) {
+  if (!UUID.test(id)) return;
+  const row: Record<string, unknown> = {};
+  if ("weight_kg" in p) row.weight_kg = num(p.weight_kg, 0, 1000, 2);
+  if ("reps" in p) row.reps = num(p.reps, 0, 1000);
+  if ("seconds" in p) row.seconds = num(p.seconds, 0, 86400);
+  if ("distance_m" in p) row.distance_m = num(p.distance_m, 0, 1000000, 1);
+  if ("done" in p) row.done = !!p.done;
+  if ("warmup" in p) row.warmup = !!p.warmup;
+  const db = await createClient();
+  await db.from("workout_sets").update(row).eq("id", id);
+}
+
+export async function deleteSet(id: string) {
+  if (!UUID.test(id)) return;
+  const db = await createClient();
+  await db.from("workout_sets").delete().eq("id", id);
+  refresh();
+}
+
+export async function removeExerciseFromSession(workoutId: string, exerciseId: string) {
+  if (!UUID.test(workoutId) || !UUID.test(exerciseId)) return;
+  const db = await createClient();
+  await db.from("workout_sets").delete().eq("workout_id", workoutId).eq("exercise_id", exerciseId);
+  refresh();
+}
+
+export type WorkoutPatch = Partial<{ day: string; kind: string; notes: string | null; comment: string | null; rpe: number | null; done: boolean; duration_min: number | null; wod_name: string | null; wod_type: string | null; wod_description: string | null; wod_score: string | null; wod_rx: boolean | null }>;
+
+export async function patchWorkout(id: string, p: WorkoutPatch) {
+  if (!UUID.test(id)) return;
+  const row: Record<string, unknown> = {};
+  if (p.day !== undefined && DAY.test(p.day)) row.day = p.day;
+  if (p.kind !== undefined && KINDS.includes(p.kind)) row.kind = p.kind;
+  for (const k of ["notes", "comment", "wod_name", "wod_description", "wod_score"] as const) if (p[k] !== undefined) row[k] = p[k] ? String(p[k]).slice(0, k === "wod_description" || k === "comment" ? 2000 : 80) : null;
+  if (p.rpe !== undefined) row.rpe = num(p.rpe, 1, 10);
+  if (p.duration_min !== undefined) row.duration_min = num(p.duration_min, 1, 600);
+  if (p.wod_type !== undefined) row.wod_type = ["for_time", "amrap", "emom", "load", "reps", "other"].includes(String(p.wod_type)) ? p.wod_type : null;
+  if (p.wod_rx !== undefined) row.wod_rx = p.wod_rx === null ? null : !!p.wod_rx;
+  if (p.done !== undefined) row.done = !!p.done;
+  const db = await createClient();
+  if (Object.keys(row).length) await db.from("workouts").update(row).eq("id", id);
+  refresh();
+}
+
+export async function finishSession(id: string, p: { rpe?: number | null; comment?: string | null }) {
+  if (!UUID.test(id)) return;
+  const db = await createClient();
+  const { data: w } = await db.from("workouts").select("started_at,duration_min").eq("id", id).maybeSingle();
+  const now = new Date();
+  const mins = w?.started_at ? Math.max(1, Math.round((now.getTime() - new Date(w.started_at).getTime()) / 60000)) : w?.duration_min ?? null;
+  await db.from("workouts").update({ done: true, finished_at: now.toISOString(), duration_min: Math.min(600, mins ?? 0) || null, rpe: num(p.rpe, 1, 10), comment: p.comment ? String(p.comment).slice(0, 2000) : null }).eq("id", id);
+  // tidy: drop empty sets that were never ticked
+  await db.from("workout_sets").delete().eq("workout_id", id).eq("done", false).is("weight_kg", null).is("reps", null).is("seconds", null).is("distance_m", null);
+  refresh();
+}
+
+export async function removeSession(id: string) {
+  if (!UUID.test(id)) return;
+  const db = await createClient();
+  await db.from("workouts").delete().eq("id", id);
+  refresh();
+}
+
+export async function saveExercise(e: { id?: string; name: string; muscle: string; measure: string; archived?: boolean }) {
+  const name = String(e.name ?? "").trim().slice(0, 60);
+  if (!name) return null;
+  const row = {
+    name,
+    muscle: ["chest", "back", "legs", "shoulders", "arms", "core", "full_body", "cardio"].includes(e.muscle) ? e.muscle : "full_body",
+    measure: ["weight_reps", "reps", "time", "distance"].includes(e.measure) ? e.measure : "weight_reps",
+    ...(typeof e.archived === "boolean" ? { archived: e.archived } : {}),
+  };
+  const db = await createClient();
+  if (e.id && UUID.test(e.id)) {
+    await db.from("exercises").update(row).eq("id", e.id);
+    refresh();
+    return e.id;
+  }
+  const { data } = await db.from("exercises").insert(row).select("id").single();
+  refresh();
+  return data?.id ?? null;
+}
+
+export async function savePlanSession(p: { id?: string; weekday: number; kind: string; notes: string | null; duration_min: number | null; template: TemplateItem[] }) {
+  const wd = Math.round(Number(p.weekday));
+  if (!(wd >= 1 && wd <= 7)) return null;
+  const row = { weekday: wd, kind: KINDS.includes(p.kind) ? p.kind : "gym", notes: p.notes?.trim().slice(0, 80) || null, duration_min: num(p.duration_min, 5, 600), template: normaliseTemplate(p.template) };
+  const db = await createClient();
+  if (p.id && UUID.test(p.id)) {
+    await db.from("workout_plan").update(row).eq("id", p.id);
+    refreshPlan();
+    return p.id;
+  }
+  const { data } = await db.from("workout_plan").insert(row).select("id").single();
+  refreshPlan();
+  return data?.id ?? null;
+}
+
+export async function removePlanSession(id: string) {
+  if (!UUID.test(id)) return;
+  const db = await createClient();
+  await db.from("workout_plan").delete().eq("id", id);
+  refreshPlan();
 }

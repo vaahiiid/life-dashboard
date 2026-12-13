@@ -1,124 +1,78 @@
-import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
-import { addDays, formatShortDate, londonToday } from "@/lib/dates";
-import { addWorkout, copyLastWeek, deleteWorkout, fillWeekFromPlan, toggleWorkout } from "./actions";
+import { addDays, londonToday } from "@/lib/dates";
+import { all } from "@/lib/stats";
+import { e1rm, loadExercises, mondayOf, normaliseTemplate, setVolume, WORKOUT_COLS, wodValue, WOD_TYPES, type Workout } from "@/lib/gym";
+import { GymHome, type Pr, type SessionInfo } from "@/components/gym/home";
 import { Nav } from "../nav";
 
 export const dynamic = "force-dynamic";
-
-const KIND_LABELS: Record<string, string> = { gym: "Gym", crossfit: "CrossFit", other: "Other" };
-
-function mondayOf(isoDate: string) {
-  const dow = new Date(`${isoDate}T12:00:00Z`).getUTCDay(); // 0 = Sunday
-  return addDays(isoDate, dow === 0 ? -6 : 1 - dow);
-}
 
 export default async function WorkoutsPage({ searchParams }: { searchParams: Promise<{ week?: string }> }) {
   const { week: w } = await searchParams;
   const today = londonToday();
   const week = w && /^\d{4}-\d{2}-\d{2}$/.test(w) ? mondayOf(w) : mondayOf(today);
-  const days = Array.from({ length: 7 }, (_, i) => addDays(week, i));
+  const db = await createClient();
+  const from12 = addDays(mondayOf(today), -7 * 11);
+  const yearAgo = addDays(mondayOf(today), -7 * 104);
 
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("workouts")
-    .select("id,day,kind,done,notes,duration_min")
-    .gte("day", week)
-    .lt("day", addDays(week, 7))
-    .order("day")
-    .order("created_at");
-  const workouts = data ?? [];
-  const planned = workouts.length;
-  const done = workouts.filter((x) => x.done).length;
+  const [exercises, { data: wk }, { data: recent }, { count: planCount }, allSets, { data: wods }] = await Promise.all([
+    loadExercises(db),
+    db.from("workouts").select(WORKOUT_COLS).gte("day", week).lt("day", addDays(week, 7)).order("day").order("created_at"),
+    db.from("workouts").select("day").eq("done", true).gte("day", yearAgo < from12 ? yearAgo : from12),
+    db.from("workout_plan").select("id", { count: "exact", head: true }),
+    all<{ workout_id: string; exercise_id: string; weight_kg: number | null; reps: number | null; warmup: boolean; done: boolean; created_at: string }>((a, b) =>
+      db.from("workout_sets").select("workout_id,exercise_id,weight_kg,reps,warmup,done,created_at").eq("done", true).order("created_at").range(a, b),
+    ),
+    db.from("workouts").select("day,wod_name,wod_type,wod_score,wod_rx").not("wod_name", "is", null).not("wod_score", "is", null).limit(2000),
+  ]);
+
+  const weekRows = ((wk ?? []) as unknown as Workout[]).map((x) => ({ ...x, template: normaliseTemplate(x.template) }));
+
+  const sessions: SessionInfo[] = weekRows.map((x) => {
+    const s = allSets.filter((r) => r.workout_id === x.id);
+    return { ...x, setsDone: s.filter((r) => !r.warmup).length, volume: s.reduce((a, r) => a + setVolume(r), 0), exerciseIds: [...new Set(s.map((r) => r.exercise_id))] };
+  });
+
+
+  // Personal bests: best estimated 1-rep max per exercise (kept forever)
+  const best = new Map<string, Pr>();
+  for (const r of allSets) {
+    if (r.warmup) continue;
+    const est = e1rm(Number(r.weight_kg), Number(r.reps));
+    if (!est) continue;
+    const cur = best.get(r.exercise_id);
+    if (!cur || est > cur.e1rm) best.set(r.exercise_id, { exercise_id: r.exercise_id, e1rm: est, weight: Number(r.weight_kg), reps: Number(r.reps), day: r.created_at.slice(0, 10) });
+  }
+  const prs = [...best.values()].sort((a, b) => b.day.localeCompare(a.day)).slice(0, 8);
+
+  const wodBest = new Map<string, { name: string; score: string; day: string; rx: boolean | null; v: number }>();
+  for (const r of wods ?? []) {
+    const v = wodValue(r.wod_type, r.wod_score);
+    const better = WOD_TYPES.find((t) => t.id === r.wod_type)?.better;
+    if (v == null || !better || better === "none") continue;
+    const k = String(r.wod_name).toLowerCase();
+    const cur = wodBest.get(k);
+    if (!cur || (better === "lower" ? v < cur.v : v > cur.v)) wodBest.set(k, { name: r.wod_name!, score: r.wod_score!, day: r.day, rx: r.wod_rx, v });
+  }
+
+  // Sessions per week, last 12 weeks, and the streak of weeks with at least one session
+  const doneDays = (recent ?? []).map((r) => r.day as string);
+  const weeks = Array.from({ length: 12 }, (_, i) => {
+    const start = addDays(from12, i * 7);
+    return { week: start, done: doneDays.filter((d) => d >= start && d < addDays(start, 7)).length };
+  });
+  let streak = 0;
+  for (let s = mondayOf(today); s >= yearAgo; s = addDays(s, -7)) {
+    const has = doneDays.some((d) => d >= s && d < addDays(s, 7));
+    if (has) streak++;
+    else if (s !== mondayOf(today)) break;
+  }
 
   return (
     <>
       <Nav current="workouts" />
-      <div className="row-between" style={{ alignItems: "baseline" }}>
-        <h1>Week of {formatShortDate(week)}</h1>
-        <span className="meta">
-          <Link href={`/workouts?week=${addDays(week, -7)}`}>← Prev</Link>
-          {"  ·  "}
-          <Link href="/workouts">This week</Link>
-          {"  ·  "}
-          <Link href={`/workouts?week=${addDays(week, 7)}`}>Next →</Link>
-        </span>
-      </div>
-
-      <div className="row-between">
-        <p className="meta">
-          {done} of {planned} sessions done this week
-        </p>
-        <Link href="/workouts/plan">My weekly plan</Link>
-      </div>
-
-      {days.map((day) => {
-        const list = workouts.filter((x) => x.day === day);
-        return (
-          <section className="card" key={day} style={day === today ? { borderColor: "var(--accent)" } : undefined}>
-            <h2>
-              {formatShortDate(day)}
-              {day === today ? " · today" : ""}
-            </h2>
-            {list.length === 0 ? (
-              <p className="empty">Rest</p>
-            ) : (
-              <ul className="items">
-                {list.map((x) => (
-                  <li key={x.id}>
-                    <form action={toggleWorkout}>
-                      <input type="hidden" name="id" value={x.id} />
-                      <input type="hidden" name="done" value={String(!x.done)} />
-                      <button className="tick" aria-label={x.done ? "Mark not done" : "Mark done"}>
-                        {x.done ? "✓" : ""}
-                      </button>
-                    </form>
-                    <span className="grow" style={x.done ? { textDecoration: "line-through", color: "var(--muted)" } : undefined}>
-                      <strong>{KIND_LABELS[x.kind]}</strong>
-                      {x.notes ? `: ${x.notes}` : ""}
-                    </span>
-                    {x.duration_min && <span className="meta">{x.duration_min} min</span>}
-                    <Link className="meta" href={`/workouts/${x.id}`}>Edit</Link>
-                    <form action={deleteWorkout}>
-                      <input type="hidden" name="id" value={x.id} />
-                      <button className="link" aria-label="Delete">✕</button>
-                    </form>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        );
-      })}
-
-      <section className="card">
-        <h2>Plan a session</h2>
-        <form className="row" action={addWorkout} style={{ marginTop: 0 }}>
-          <select name="day" defaultValue={days.includes(today) ? today : week}>
-            {days.map((d) => (
-              <option key={d} value={d}>{formatShortDate(d)}</option>
-            ))}
-          </select>
-          <select name="kind" defaultValue="gym">
-            <option value="gym">Gym</option>
-            <option value="crossfit">CrossFit</option>
-            <option value="other">Other</option>
-          </select>
-          <input name="notes" placeholder="e.g. Legs, WOD, 5k run" style={{ flex: "1 1 160px" }} />
-          <input name="duration_min" type="number" min="5" step="5" placeholder="min" style={{ width: 80 }} />
-          <button>Add</button>
-        </form>
-        <div className="row" style={{ marginTop: 10, gap: 16 }}>
-          <form action={fillWeekFromPlan}>
-            <input type="hidden" name="week" value={week} />
-            <button className="link">Fill this week from my weekly plan</button>
-          </form>
-          <form action={copyLastWeek}>
-            <input type="hidden" name="week" value={week} />
-            <button className="link">Copy last week into this week</button>
-          </form>
-        </div>
-      </section>
+      <h1>Gym</h1>
+      <GymHome today={today} week={week} sessions={sessions} exercises={exercises} prs={prs} wods={[...wodBest.values()].map(({ v: _v, ...x }) => x)} weeks={weeks} streak={streak} hasPlan={(planCount ?? 0) > 0} />
     </>
   );
 }

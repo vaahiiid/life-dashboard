@@ -52,7 +52,7 @@ export function resolveRange(p: { range?: string; from?: string; to?: string }, 
 }
 
 /** Reads every row, 1000 at a time (the database sends at most 1000 per request). */
-async function all<T>(build: (lo: number, hi: number) => PromiseLike<{ data: T[] | null; error: unknown }>): Promise<T[]> {
+export async function all<T>(build: (lo: number, hi: number) => PromiseLike<{ data: T[] | null; error: unknown }>): Promise<T[]> {
   const out: T[] = [];
   for (let lo = 0; lo < 200_000; lo += 1000) {
     const { data, error } = await build(lo, lo + 999);
