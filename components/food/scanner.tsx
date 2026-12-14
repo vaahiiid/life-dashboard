@@ -113,7 +113,7 @@ export function BarcodeScanner({ open, onClose, onCode }: { open: boolean; onClo
   }
 
   return (
-    <D.Root open={open} onOpenChange={(o) => !o && onClose()}>
+    <D.Root handleOnly open={open} onOpenChange={(o) => !o && onClose()}>
       <D.Portal>
         <D.Overlay className="fixed inset-0 z-50 bg-black/70" />
         <D.Content className="fixed inset-x-0 bottom-0 z-50 mx-auto flex h-[94dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-3xl bg-black text-white outline-none">
