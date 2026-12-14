@@ -243,3 +243,6 @@ main label:not([class]):has(> input:not([type="checkbox"]), > select, > textarea
 /* App feel: no double-tap zoom anywhere (pinch is blocked in components/no-zoom.tsx). */
 html, body { touch-action: pan-x pan-y; }
 a, button, input, select, textarea, label, [role="button"] { touch-action: manipulation; }
+
+/* Sticky button bar at the bottom of a sheet: covers the sheet's bottom padding so nothing peeks below it. */
+.sheet-footer { position: sticky; bottom: calc(-1 * max(20px, env(safe-area-inset-bottom))); padding-bottom: max(20px, env(safe-area-inset-bottom)); }

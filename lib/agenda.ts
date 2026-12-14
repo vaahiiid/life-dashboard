@@ -68,7 +68,7 @@ export async function loadAgenda(db: SupabaseClient, from: string, to: string): 
   }
   for (const t of tasks.data ?? []) items.push({ id: t.id, kind: "task", title: t.title, day: t.due_date, start: null, end: null, href: `/tasks?open=${t.id}`, done: t.status === "done", meta: t.priority === 1 ? "High priority" : null });
   for (const b of bills.data ?? []) items.push({ id: b.id, kind: "bill", title: b.name, day: b.due_date, start: null, end: null, href: `/money/${b.id}`, done: b.paid, meta: `£${Number(b.amount_gbp).toFixed(2)}` });
-  for (const w of gym.data ?? []) items.push({ id: w.id, kind: "gym", title: w.notes || GYM[w.kind] || "Workout", day: w.day, start: null, end: null, href: `/workouts/${w.id}`, done: w.done, meta: [GYM[w.kind], w.duration_min ? `${w.duration_min} min` : null].filter(Boolean).join(" · ") });
+  for (const w of gym.data ?? []) items.push({ id: w.id, kind: "gym", title: w.notes || GYM[w.kind] || "Workout", day: w.day, start: null, end: null, href: `/workouts?d=${w.day}`, done: w.done, meta: [GYM[w.kind], w.duration_min ? `${w.duration_min} min` : null].filter(Boolean).join(" · ") });
   for (const j of jobs.data ?? []) items.push({ id: j.id, kind: "job", title: `${j.company}${j.next_step ? `: ${j.next_step}` : ""}`, day: londonToday(new Date(j.next_step_at)), start: j.next_step_at, end: null, href: `/jobs/${j.id}`, meta: j.role });
   for (const l of learning.data ?? []) items.push({ id: l.id, kind: "learning", title: l.title, day: l.next_session, start: null, end: null, href: `/learning/${l.id}`, meta: "Study session" });
   return items;

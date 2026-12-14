@@ -32,7 +32,7 @@ export function DrawerContent({ className, children, ...props }: React.Component
             <X className="size-4" />
           </D.Close>
         </div>
-        <div className="overflow-y-auto px-5 pb-[max(20px,env(safe-area-inset-bottom))] pt-1">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-[max(20px,env(safe-area-inset-bottom))] pt-1">{children}</div>
       </D.Content>
     </D.Portal>
   );

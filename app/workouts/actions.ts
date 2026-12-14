@@ -356,3 +356,69 @@ export async function removePlanSession(id: string) {
   await db.from("workout_plan").delete().eq("id", id);
   refreshPlan();
 }
+
+// ---- Gym v3: scores per movement and the typed weekly plan ----
+
+const SCORE_KINDS = ["weight", "reps", "time", "distance", "calories", "rounds"];
+
+/** Mark the day's session as done (creating one if there is none), so Today, Calendar and Insights count it. */
+async function markDayDone(db: Awaited<ReturnType<typeof createClient>>, day: string) {
+  const { data } = await db.from("workouts").select("id,done").eq("day", day).order("created_at").limit(1);
+  if (data?.length) {
+    if (!data[0].done) await db.from("workouts").update({ done: true }).eq("id", data[0].id);
+    return;
+  }
+  const wd = new Date(`${day}T12:00:00Z`).getUTCDay() || 7;
+  const { data: plan } = await db.from("workout_plan").select("kind,notes").eq("weekday", wd).limit(1);
+  const p = plan?.[0];
+  await db.from("workouts").insert({ day, kind: p?.kind ?? "gym", notes: p?.notes?.split("\n")[0].slice(0, 80) || null, done: true });
+}
+
+export async function saveScore(p: { exercise_id: string; day: string; kind: string; value: number; reps?: number | null; sets?: number | null; note?: string | null }) {
+  if (!UUID.test(p.exercise_id) || !DAY.test(p.day) || !SCORE_KINDS.includes(p.kind)) return null;
+  const value = Number(p.value);
+  if (!Number.isFinite(value) || value < 0 || value > 10_000_000) return null;
+  const row = {
+    exercise_id: p.exercise_id, day: p.day, kind: p.kind, value: Math.round(value * 100) / 100,
+    reps: num(p.reps ?? null, 0, 10000), sets: num(p.sets ?? null, 1, 100),
+    note: p.note?.trim().slice(0, 300) || null,
+  };
+  const db = await createClient();
+  const { data, error } = await db.from("gym_scores").insert(row).select("id,created_at").single();
+  if (error || !data) return null;
+  await markDayDone(db, p.day);
+  refresh();
+  return data as { id: string; created_at: string };
+}
+
+export async function removeScore(id: string) {
+  if (!UUID.test(id)) return;
+  const db = await createClient();
+  await db.from("gym_scores").delete().eq("id", id);
+  refresh();
+}
+
+/** Set (or clear, with empty text) the plan for one weekday. */
+export async function savePlanDay(p: { weekday: number; kind: string; notes: string }) {
+  const wd = Math.round(Number(p.weekday));
+  if (!(wd >= 1 && wd <= 7)) return;
+  const notes = String(p.notes ?? "").trim().slice(0, 2000);
+  const db = await createClient();
+  await db.from("workout_plan").delete().eq("weekday", wd);
+  if (notes && p.kind !== "rest") {
+    await db.from("workout_plan").insert({ weekday: wd, kind: KINDS.includes(p.kind) ? p.kind : "gym", notes });
+  }
+  refreshPlan();
+}
+
+/** Replace the whole weekly plan (from a pasted or uploaded week). */
+export async function replacePlan(days: { weekday: number; kind: string; notes: string }[]) {
+  const rows = (Array.isArray(days) ? days : [])
+    .map((d) => ({ weekday: Math.round(Number(d.weekday)), kind: String(d.kind), notes: String(d.notes ?? "").trim().slice(0, 2000) }))
+    .filter((d) => d.weekday >= 1 && d.weekday <= 7 && d.notes && d.kind !== "rest")
+    .map((d) => ({ ...d, kind: KINDS.includes(d.kind) ? d.kind : "gym" }));
+  const db = await createClient();
+  await db.from("workout_plan").delete().gte("weekday", 1);
+  if (rows.length) await db.from("workout_plan").insert(rows);
+  refreshPlan();
+}
