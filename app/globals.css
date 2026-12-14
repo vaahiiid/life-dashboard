@@ -239,3 +239,7 @@ main label:not([class]):has(> input:not([type="checkbox"]), > select, > textarea
 @media (pointer: coarse), (max-width: 768px) {
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea { font-size: 16px !important; }
 }
+
+/* App feel: no double-tap zoom anywhere (pinch is blocked in components/no-zoom.tsx). */
+html, body { touch-action: pan-x pan-y; }
+a, button, input, select, textarea, label, [role="button"] { touch-action: manipulation; }
