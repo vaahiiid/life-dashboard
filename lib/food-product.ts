@@ -1,7 +1,15 @@
 import { NUTRIENTS, type Macros } from "@/lib/food";
 
-/** A product from Open Food Facts, as /api/food-search returns it. */
+export type Portion = { label: string; g: number };
+
+/** A food to log: from the built-in USDA list, a pack from Open Food Facts, or something logged before. */
 export type Product = {
+  source: "usda" | "off" | "log";
+  ref: string | null; // usda:<id> or off:<barcode>
+  portions: Portion[]; // household measures such as "1 medium (UK)" with their weight
+  lastPortion?: string | null;
+  lastGrams?: number | null;
+  emoji?: string;
   code: string;
   name: string;
   brand: string | null;

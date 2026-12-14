@@ -4,7 +4,6 @@ import { useEffect, useState, useTransition } from "react";
 import { motion } from "motion/react";
 import { Check, Loader2 } from "lucide-react";
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
-import { Switch } from "@/components/ui/switch";
 import { quickAdd } from "@/app/food/actions";
 import { LIGHT_COLOUR, MEAL_LABEL, MEALS, NUTRIENTS, trafficLight } from "@/lib/food";
 import { forGrams, type Product } from "@/lib/food-product";
@@ -54,30 +53,49 @@ function EnergySplit({ p, c, f }: { p: number; c: number; f: number }) {
   );
 }
 
-export function ProductSheet({ product, meal, onClose }: { product: Product | null; meal: string; onClose: () => void }) {
-  // The amount is kept as text so the box can be emptied and retyped freely.
-  const [amount, setAmount] = useState("100");
+export function ProductSheet({ product, meal, onClose, onAdded }: { product: Product | null; meal: string; onClose: () => void; onAdded?: (kcal: number, protein: number, name: string) => void }) {
+  // Amount = how many × a portion ("1 medium (UK)", "1 serving", or grams). Kept as text so it can be cleared and retyped.
+  const [qty, setQty] = useState("1");
+  const [pi, setPi] = useState(0);
   const [m, setM] = useState(meal);
-  const [save, setSave] = useState(true);
   const [pending, start] = useTransition();
   const [done, setDone] = useState(false);
 
+  const unit = product?.drink ? "ml" : "g";
+  const options = product ? [...product.portions, ...(product.source === "log" && !product.lastGrams ? [] : [{ label: unit, g: 1 }])] : [];
+
   useEffect(() => {
     if (!product) return;
-    setAmount(String(product.servingG ?? 100));
+    const opts = [...product.portions, ...(product.source === "log" && !product.lastGrams ? [] : [{ label: product.drink ? "ml" : "g", g: 1 }])];
+    const lastIdx = product.lastPortion ? opts.findIndex((o) => product.lastPortion === o.label || product.lastPortion!.endsWith(`× ${o.label}`)) : -1;
+    if (lastIdx >= 0 && product.lastGrams) {
+      setPi(lastIdx);
+      setQty(String(Math.round((product.lastGrams / opts[lastIdx].g) * 100) / 100));
+    } else if (product.portions.length) {
+      setPi(0);
+      setQty("1");
+    } else {
+      setPi(opts.length - 1);
+      setQty(String(product.lastGrams ?? product.servingG ?? 100));
+    }
     setM(meal);
     setDone(false);
   }, [product, meal]);
 
   if (!product) return null;
   const p = product;
-  const unit = p.drink ? "ml" : "g";
-  const typed = Number(amount.replace(",", "."));
-  const grams = Number.isFinite(typed) && typed > 0 ? Math.min(5000, Math.round(typed * 10) / 10) : 0;
+  const opt = options[Math.min(pi, options.length - 1)] ?? { label: unit, g: 1 };
+  const isWeight = opt.g === 1 && (opt.label === "g" || opt.label === "ml");
+  const typed = Number(qty.replace(",", "."));
+  const count = Number.isFinite(typed) && typed > 0 ? typed : 0;
+  const grams = Math.min(5000, Math.round(count * opt.g * 10) / 10);
   const v = forGrams(p, grams);
-  const chips = p.servingG
-    ? [{ g: p.servingG, label: "1 serving", sub: `${p.servingG}${unit}` }, { g: p.servingG * 2, label: "2 servings", sub: `${p.servingG * 2}${unit}` }, { g: 100, label: `100${unit}`, sub: "label amount" }]
-    : [{ g: 50, label: `50${unit}`, sub: "small" }, { g: 100, label: `100${unit}`, sub: "label amount" }, { g: 200, label: `200${unit}`, sub: "large" }];
+  const portionText = isWeight ? `${grams} ${unit}` : `${count === 1 ? "" : `${count} × `}${opt.label}`;
+  function bump(d: number) {
+    const step = isWeight ? (count >= 100 ? 25 : 10) : 0.5;
+    const next = Math.max(0, Math.round((count + d * step) * 100) / 100);
+    setQty(String(next));
+  }
   const lights = (["fat_g", "sat_fat_g", "sugar_g", "salt_g"] as const).filter((k) => p.per100[k] != null);
   const missing = NUTRIENTS.filter((n) => p.per100[n.key] == null).map((n) => n.short.toLowerCase());
   const noData = p.per100.kcal == null;
@@ -86,19 +104,20 @@ export function ProductSheet({ product, meal, onClose }: { product: Product | nu
     if (!grams || noData) return;
     const fd = new FormData();
     fd.set("name", [p.name, p.brand].filter(Boolean).join(" · ").slice(0, 80));
-    fd.set("emoji", p.drink ? "🥤" : "🛒");
+    fd.set("emoji", p.emoji ?? (p.drink ? "🥤" : p.source === "usda" ? "🍽️" : "🛒"));
     fd.set("kcal", String(v.kcal));
     for (const n of NUTRIENTS) fd.set(n.key, String(v[n.key]));
     fd.set("grams", String(grams));
-    fd.set("portion", p.servingG === grams && p.servingLabel ? p.servingLabel.slice(0, 40) : `${grams} ${unit}`);
+    fd.set("portion", portionText.slice(0, 60));
+    if (p.ref) fd.set("ref", p.ref);
     fd.set("meal", m);
-    fd.set("barcode", p.code);
+    if (p.source === "off") fd.set("barcode", p.code);
     fd.set("brand", p.brand ?? "");
     fd.set("image_url", p.image ?? "");
-    if (save) fd.set("save", "on");
     start(async () => {
       await quickAdd(fd);
       setDone(true);
+      onAdded?.(v.kcal, v.protein_g, p.name);
       navigator.vibrate?.(30);
       setTimeout(onClose, 700);
     });
@@ -113,48 +132,50 @@ export function ProductSheet({ product, meal, onClose }: { product: Product | nu
         <div className="flex items-center gap-3">
           <motion.div initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="flex size-16 flex-none items-center justify-center overflow-hidden rounded-2xl border bg-white">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            {p.image ? <img src={p.image} alt="" className="size-full object-contain" /> : <span className="text-3xl">{p.drink ? "🥤" : "🛒"}</span>}
+            {p.image ? <img src={p.image} alt="" className="size-full object-contain" /> : <span className="text-3xl">{p.emoji ?? (p.drink ? "🥤" : "🛒")}</span>}
           </motion.div>
           <div className="min-w-0 flex-1">
             <DrawerTitle className="m-0 text-lg font-bold leading-tight !text-foreground">{p.name}</DrawerTitle>
-            <DrawerDescription className="mt-0.5 truncate text-sm text-muted-foreground">{[p.brand, p.quantity].filter(Boolean).join(" · ") || "Found it"}</DrawerDescription>
+            <DrawerDescription className="mt-0.5 truncate text-sm text-muted-foreground">{[p.brand, p.quantity].filter(Boolean).join(" · ") || (p.source === "usda" ? "Everyday food" : p.source === "log" ? "You've had this before" : "Found it")}</DrawerDescription>
           </div>
         </div>
 
         {noData && (
           <p className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" style={{ whiteSpace: "normal" }}>
-            This product has no calories on file yet. Close this and use &quot;Type it in yourself&quot; with the numbers from the pack.
+            This product has no calories on file yet. Close this and use &quot;Type it in&quot; with the numbers from the pack.
           </p>
         )}
 
         {/* Step 1: how much */}
         <p className="mt-5 flex items-center gap-2 font-semibold">{step(1)} How much did you have?</p>
-        <div className="mt-2 grid grid-cols-3 gap-2">
-          {chips.map((c) => {
-            const on = grams === c.g;
+        <div className="mt-2 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2">
+          <button type="button" data-variant="ghost" onClick={() => bump(-1)} aria-label="Less" className="flex size-12 items-center justify-center rounded-2xl border text-2xl font-semibold">−</button>
+          <input
+            type="text"
+            inputMode="decimal"
+            value={qty}
+            onChange={(e) => setQty(e.target.value.replace(/[^0-9.,]/g, "").slice(0, 6))}
+            onFocus={(e) => e.target.select()}
+            placeholder="0"
+            aria-label={isWeight ? `Amount in ${unit}` : `How many: ${opt.label}`}
+            className="!h-12 w-full text-center !text-2xl font-bold tabular-nums"
+          />
+          <button type="button" data-variant="ghost" onClick={() => bump(1)} aria-label="More" className="flex size-12 items-center justify-center rounded-2xl border text-2xl font-semibold">+</button>
+        </div>
+        <div className="no-scrollbar -mx-5 mt-2 flex gap-1.5 overflow-x-auto px-5 pb-1">
+          {options.map((o, i) => {
+            const on = i === pi;
+            const w = o.g === 1 && (o.label === "g" || o.label === "ml");
             return (
-              <button key={c.label} type="button" data-variant="ghost" onClick={() => setAmount(String(Math.round(c.g * 10) / 10))} className={cn("relative rounded-2xl border px-2 py-2.5 text-center", on && "border-transparent")}>
-                {on && <motion.span layoutId="portion-on" className="absolute inset-0 rounded-2xl" style={{ background: "color-mix(in srgb, #12b76a 16%, transparent)", boxShadow: "inset 0 0 0 2px #12b76a" }} />}
-                <span className="relative block text-sm font-semibold">{c.label}</span>
-                <span className="relative block text-xs text-muted-foreground">{c.sub}</span>
+              <button key={o.label + i} type="button" data-variant="ghost"
+                onClick={() => { setPi(i); if (w && !isWeight) setQty(String(grams || 100)); else if (!w && isWeight) setQty("1"); }}
+                className={cn("flex-none rounded-full border px-3 py-1.5 text-sm", on && "border-[#12b76a] bg-[#12b76a] font-semibold text-white")}>
+                {w ? (o.label === "ml" ? "millilitres" : "grams") : o.label}{!w && !(p.source === "log" && !p.lastGrams) && <span className={cn("ml-1 text-xs", on ? "text-white/80" : "text-muted-foreground")}>{Math.round(o.g)}{unit}</span>}
               </button>
             );
           })}
         </div>
-        <label className="mt-3 flex items-center gap-3 rounded-2xl border px-3 py-2">
-          <span className="text-sm text-muted-foreground">Or type your own amount</span>
-          <input
-            type="text"
-            inputMode="decimal"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value.replace(/[^0-9.,]/g, "").slice(0, 6))}
-            onFocus={(e) => e.target.select()}
-            placeholder="0"
-            aria-label={`Amount in ${unit}`}
-            className="ml-auto !h-11 !w-24 text-right text-lg font-semibold"
-          />
-          <span className="w-6 font-semibold">{unit}</span>
-        </label>
+        {!isWeight && grams > 0 && !(p.source === "log" && !p.lastGrams) && <p className="mt-1 text-center text-xs text-muted-foreground">= {grams} {unit}</p>}
 
         {/* What you get */}
         <div className="mt-4 rounded-2xl p-4" style={{ background: "color-mix(in srgb, #12b76a 8%, transparent)" }}>
@@ -195,14 +216,10 @@ export function ProductSheet({ product, meal, onClose }: { product: Product | nu
           ))}
         </div>
 
-        <label className="mt-4 flex items-center justify-between gap-3 text-sm">
-          <span>Keep in My foods for one tap next time</span>
-          <Switch checked={save} onCheckedChange={setSave} />
-        </label>
 
         {/* Everything else, folded away */}
         <details className="mt-4 rounded-2xl border p-3 text-sm">
-          <summary className="cursor-pointer font-semibold">Full nutrition label, Nutri-Score and allergens</summary>
+          <summary className="cursor-pointer font-semibold">{p.source === "off" ? "Full nutrition label, Nutri-Score and allergens" : "Full nutrition"}</summary>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             {p.nutriscore && <NutriScore grade={p.nutriscore} />}
             {p.nova && <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", p.nova === 4 ? "bg-red-100 text-red-700" : "bg-emerald-100 text-emerald-700")}>{NOVA_TEXT[p.nova]}</span>}
@@ -226,11 +243,11 @@ export function ProductSheet({ product, meal, onClose }: { product: Product | nu
           {p.allergens.length > 0 && <p className="mt-2"><strong>Contains:</strong> {p.allergens.join(", ")}</p>}
           {p.traces.length > 0 && <p className="mt-1 text-muted-foreground">May contain: {p.traces.join(", ")}</p>}
           {p.ingredients && <p className="mt-2 text-muted-foreground" style={{ whiteSpace: "normal" }}>{p.ingredients}</p>}
-          <p className="mt-2 text-xs text-muted-foreground">Data from Open Food Facts. Check the pack when it matters.</p>
+          <p className="mt-2 text-xs text-muted-foreground">{p.source === "usda" ? "Data from USDA FoodData Central (SR Legacy). Values are averages." : p.source === "off" ? "Data from Open Food Facts. Check the pack when it matters." : "From what you logged before."}</p>
         </details>
 
         {/* Always visible */}
-        <div className="sticky bottom-0 -mx-5 mt-4 bg-card px-5 pb-1 pt-3">
+        <div className="sheet-footer -mx-5 mt-4 bg-card px-5 pt-3">
           <motion.button
             type="button"
             data-variant="hero"

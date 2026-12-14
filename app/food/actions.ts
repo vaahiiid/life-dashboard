@@ -50,7 +50,7 @@ export async function logFood(fd: FormData) {
   refresh();
 }
 
-/** Type in anything (or pick from the food search). Optionally keep it in My foods. */
+/** Log a food: typed in, picked from the food list, a scanned pack or a recent food. */
 export async function quickAdd(fd: FormData) {
   const name = str(fd, "name").slice(0, 80);
   const kcal = num(fd, "kcal", 0, 5000, 0);
@@ -59,18 +59,11 @@ export async function quickAdd(fd: FormData) {
   const emoji = (str(fd, "emoji") || "🍽️").slice(0, 8);
   const grams = num(fd, "grams", 0, 5000, 0, 1) || null;
   const barcode = str(fd, "barcode").replace(/\D/g, "").slice(0, 20) || null;
-  const image = str(fd, "image_url");
+  const rawRef = str(fd, "ref");
+  const ref = /^(usda:\d{1,9}|off:\d{6,20})$/.test(rawRef) ? rawRef : null;
+  const portion = str(fd, "portion").slice(0, 60) || null;
   const supabase = await createClient();
-  let foodId: string | null = null;
-  if (str(fd, "save") === "on" && name) {
-    const { data } = await supabase.from("foods").insert({
-      name, emoji, kcal, ...m, grams, barcode, brand: str(fd, "brand").slice(0, 60) || null,
-      image_url: /^https:\/\/images\.openfoodfacts\.org\//.test(image) ? image.slice(0, 300) : null,
-      portion: str(fd, "portion").slice(0, 40) || null, sort: 100,
-    }).select("id").single();
-    foodId = data?.id ?? null;
-  }
-  await supabase.from("food_logs").insert({ food_id: foodId, name: name || "Quick add", emoji, meal: meal(fd), kcal, ...m, grams, barcode, day: londonToday() });
+  await supabase.from("food_logs").insert({ name: name || "Quick add", emoji, meal: meal(fd), kcal, ...m, grams, barcode, ref, portion, day: londonToday() });
   refresh();
 }
 

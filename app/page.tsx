@@ -7,7 +7,7 @@ import { formatDay, formatTime } from "@/lib/dates";
 import { AREA_LABELS } from "@/lib/areas";
 import { loadInsights } from "@/lib/insights";
 import { loadDrinkDay, loadDrinkSizes, loadDrinkTypes, loadRecentDrinks } from "@/lib/drinks";
-import { loadFoodDay, loadFoods } from "@/lib/food";
+import { loadFoodDay, loadRecentFoods } from "@/lib/food";
 import { FoodPanel } from "@/components/food-panel";
 import { KIND_EMOJI, loadUpcoming, whenText, yearsText } from "@/lib/events";
 import { DrinkTracker } from "@/components/drinks/tracker";
@@ -50,7 +50,7 @@ export default async function TodayPage() {
   // Calendar refresh (at most every 10 minutes) runs after the page is sent, so it never slows Today down.
   if (userId) after(() => syncCalendars(supabase, userId));
   const now = new Date();
-  const [d, drinkTypes, drinks, foods, food, events, drinkSizes, recentDrinks] = await Promise.all([loadInsights(supabase, now), loadDrinkTypes(supabase), loadDrinkDay(supabase, londonToday(now)), loadFoods(supabase), loadFoodDay(supabase, londonToday(now)), loadUpcoming(supabase, londonToday(now)), loadDrinkSizes(supabase), loadRecentDrinks(supabase, londonToday(now))]);
+  const [d, drinkTypes, drinks, foods, food, events, drinkSizes, recentDrinks] = await Promise.all([loadInsights(supabase, now), loadDrinkTypes(supabase), loadDrinkDay(supabase, londonToday(now)), loadRecentFoods(supabase), loadFoodDay(supabase, londonToday(now)), loadUpcoming(supabase, londonToday(now)), loadDrinkSizes(supabase), loadRecentDrinks(supabase, londonToday(now))]);
   const comingUp = events.upcoming.filter((u) => u.daysUntil <= 30).slice(0, 4);
   const dayOfYear = Math.floor((Date.parse(`${d.today}T00:00:00Z`) - Date.parse(`${d.today.slice(0, 4)}-01-01T00:00:00Z`)) / 86_400_000);
   const next = d.nextMeeting;
@@ -154,12 +154,12 @@ export default async function TodayPage() {
         <CardHeader>
           <div>
             <CardTitle className="flex items-center gap-2"><span aria-hidden>🍽️</span> Calories</CardTitle>
-            <CardDescription>Tap what you just ate</CardDescription>
+            <CardDescription>Search, scan or tap a recent food</CardDescription>
           </div>
           <CardAction><Button asChild variant="ghost" size="sm"><Link href="/food">Add food <ArrowRight /></Link></Button></CardAction>
         </CardHeader>
         <CardContent>
-          <FoodPanel compact foods={foods.filter((f) => !f.archived)} kcal={food.kcal} protein={food.protein} goal={food.goal} proteinGoal={food.proteinGoal} />
+          <FoodPanel compact recents={foods} kcal={food.kcal} protein={food.protein} goal={food.goal} proteinGoal={food.proteinGoal} />
         </CardContent>
       </Card>
       <Card>

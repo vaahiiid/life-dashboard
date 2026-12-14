@@ -25,8 +25,13 @@ function shape(p: P) {
   const serving = Number(p.serving_quantity);
   const brand = typeof p.brands === "string" ? p.brands.split(",")[0].trim() : "";
   const cats = Array.isArray(p.categories_tags) ? (p.categories_tags as string[]) : [];
+  const code = String(p.code ?? "");
+  const servingOk = Number.isFinite(serving) && serving > 0;
   return {
-    code: String(p.code ?? ""),
+    source: "off" as const,
+    ref: code ? `off:${code}` : null,
+    portions: servingOk ? [{ label: typeof p.serving_size === "string" && p.serving_size.length < 40 ? `1 serving (${p.serving_size})` : "1 serving", g: Math.round(serving * 10) / 10 }] : [],
+    code,
     name: String(p.product_name_en || p.product_name || "").trim() || "Unnamed product",
     brand: brand || null,
     quantity: typeof p.quantity === "string" ? p.quantity : null,

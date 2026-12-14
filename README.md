@@ -18,7 +18,7 @@ Stack: Next.js (screens) · Supabase, London region (database + login) · Vercel
 
 ## Where it runs
 
-- Supabase project `life-dashboard` in the "Personal" organisation, London region. Schema 0001 to 0023 applied on 12 Dec 2026.
+- Supabase project `life-dashboard` in the "Personal" organisation, London region. Schema 0001 to 0024 applied on 12 Dec 2026.
 - Vercel project `life-dashboard` (Hobby), deployed from the `main` branch.
 
 ## One-time setup (about 30 minutes)
@@ -69,3 +69,7 @@ cp .env.example .env.local   # fill in the values
 npm install
 npm run dev
 ```
+
+## Data sources
+- Everyday foods: USDA FoodData Central, SR Legacy (public domain), built into lib/data/usda-foods.json by scripts/build-usda-foods.py.
+- Shop products and barcodes: Open Food Facts (ODbL).

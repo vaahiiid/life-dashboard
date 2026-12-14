@@ -95,3 +95,19 @@ export async function loadFoodDay(supabase: SupabaseClient, today: string) {
     }),
   };
 }
+
+/** Something eaten before, offered first in search so there's no "My foods" list to keep up. */
+export type RecentFood = Macros & { key: string; name: string; emoji: string; kcal: number; grams: number | null; ref: string | null; portion: string | null; barcode: string | null; times: number };
+
+export async function loadRecentFoods(supabase: SupabaseClient): Promise<RecentFood[]> {
+  const since = new Date(Date.now() - 120 * 86400_000).toISOString();
+  const { data } = await supabase.from("food_logs").select(`name,emoji,kcal,grams,ref,portion,barcode,at,${MACRO_COLS}`).gte("at", since).order("at", { ascending: false }).limit(400);
+  const by = new Map<string, RecentFood>();
+  for (const r of (data ?? []) as (RecentFood & { at: string })[]) {
+    const key = (r.ref || r.name.trim().toLowerCase()).slice(0, 80);
+    const cur = by.get(key);
+    if (cur) { cur.times++; continue; }
+    by.set(key, { ...r, ...sumMacros([r]), key, kcal: Number(r.kcal), grams: r.grams != null ? Number(r.grams) : null, times: 1 });
+  }
+  return [...by.values()].slice(0, 40);
+}
