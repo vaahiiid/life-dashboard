@@ -13,11 +13,54 @@ export const SCORE_KINDS = [
 export type ScoreKind = (typeof SCORE_KINDS)[number]["id"];
 export const SCORE_KIND: Record<string, (typeof SCORE_KINDS)[number]> = Object.fromEntries(SCORE_KINDS.map((k) => [k.id, k]));
 
+/** Every number one log can hold. time = seconds, distance = metres, extra = reps after the last full round. */
+export type Metrics = { weight?: number; reps?: number; sets?: number; time?: number; distance?: number; calories?: number; rounds?: number; extra?: number };
+export type MetricKey = "weight" | "reps" | "time" | "distance" | "calories" | "rounds";
+/** Order used for the main score of a log and for showing the parts. */
+export const METRIC_ORDER: MetricKey[] = ["weight", "rounds", "time", "distance", "calories", "reps"];
+/** Order of the chips in the log sheet. */
+export const METRIC_CHIPS: MetricKey[] = ["weight", "reps", "time", "distance", "calories", "rounds"];
+
 export type Score = {
   id: string; exercise_id: string; day: string; kind: ScoreKind; value: number;
   reps: number | null; sets: number | null; note: string | null; created_at: string;
+  metrics?: Metrics | null;
 };
-export const SCORE_COLS = "id,exercise_id,day,kind,value,reps,sets,note,created_at";
+export const SCORE_COLS = "id,exercise_id,day,kind,value,reps,sets,note,created_at,metrics";
+type ScoreLike = Pick<Score, "kind" | "value" | "reps" | "sets"> & { metrics?: Metrics | null };
+
+/** All numbers of a log. Logs saved before several numbers were possible are read from kind/value/reps. */
+export function metricsOf(s: ScoreLike): Metrics {
+  if (s.metrics && typeof s.metrics === "object") return { ...s.metrics, ...(s.sets != null && s.metrics.sets == null ? { sets: s.sets } : {}) };
+  const v = Number(s.value);
+  const m: Metrics = {};
+  if (s.kind === "rounds") { m.rounds = v; if (s.reps != null) m.extra = s.reps; }
+  else if (s.kind === "weight") { m.weight = v; if (s.reps != null) m.reps = s.reps; }
+  else m[s.kind] = v;
+  if (s.sets != null) m.sets = s.sets;
+  return m;
+}
+
+/** The metrics present in a log, in display order. */
+export function keysOf(m: Metrics): MetricKey[] {
+  return METRIC_ORDER.filter((k) => m[k] != null);
+}
+
+/** The main score of a log (stored in kind/value so older screens still read it). */
+export function mainOf(m: Metrics): { kind: ScoreKind; value: number; reps: number | null } | null {
+  const k = keysOf(m)[0];
+  if (!k) return null;
+  return { kind: k, value: m[k]!, reps: k === "weight" ? m.reps ?? null : k === "rounds" ? m.extra ?? null : null };
+}
+
+/** Compare one metric of two logs: bigger = better. */
+export function rankMetric(m: Metrics, key: MetricKey, name: string) {
+  const v = Number(m[key] ?? 0);
+  if (key === "time") return timeLongerIsBetter(name) ? v : -v;
+  if (key === "weight") return v * 10000 + Number(m.reps ?? 0);
+  if (key === "rounds") return v * 10000 + Number(m.extra ?? 0);
+  return v;
+}
 
 export type PlanDay = { id: string; weekday: number; kind: string; notes: string | null };
 export const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -39,13 +82,9 @@ export function timeLongerIsBetter(name: string) {
   return /plank|hold|hang|l-sit|wall sit|hollow/i.test(name);
 }
 
-/** A number for comparing two scores of the same kind (bigger = better). */
-export function rank(s: Pick<Score, "kind" | "value" | "reps">, name: string) {
-  const v = Number(s.value);
-  if (s.kind === "time") return timeLongerIsBetter(name) ? v : -v;
-  if (s.kind === "rounds") return v * 10000 + Number(s.reps ?? 0);
-  if (s.kind === "weight") return v * 10000 + Number(s.reps ?? 0); // heavier first, then more reps
-  return v;
+/** A number for comparing two logs by their main score (bigger = better). */
+export function rank(s: ScoreLike, name: string) {
+  return rankMetric(metricsOf(s), s.kind as MetricKey, name);
 }
 
 export function fmtTime(sec: number) {
@@ -58,23 +97,32 @@ export function fmtTime(sec: number) {
 
 const num = (n: number) => (Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100));
 
-/** "80 kg × 5", "3:45", "400 m", "12 + 5 rounds" … */
-export function fmtScore(s: Pick<Score, "kind" | "value" | "reps" | "sets">) {
-  const v = Number(s.value);
-  switch (s.kind) {
-    case "weight":
-      return `${num(v)} kg${s.reps ? ` × ${s.reps}` : ""}${s.sets && s.sets > 1 ? ` · ${s.sets} sets` : ""}`;
-    case "reps":
-      return `${num(v)} reps${s.sets && s.sets > 1 ? ` · ${s.sets} sets` : ""}`;
-    case "time":
-      return fmtTime(v);
-    case "distance":
-      return v >= 1000 ? `${num(v / 1000)} km` : `${num(v)} m`;
-    case "calories":
-      return `${num(v)} cal`;
-    case "rounds":
-      return `${num(v)}${s.reps ? ` + ${s.reps}` : ""} rounds`;
+export function fmtMetric(key: MetricKey | "sets" | "extra", v: number) {
+  switch (key) {
+    case "weight": return `${num(v)} kg`;
+    case "reps": return `${num(v)} reps`;
+    case "time": return fmtTime(v);
+    case "distance": return v >= 1000 ? `${num(v / 1000)} km` : `${num(v)} m`;
+    case "calories": return `${num(v)} cal`;
+    case "rounds": return `${num(v)} rounds`;
+    case "sets": return `${num(v)} sets`;
+    case "extra": return `${num(v)} reps`;
   }
+}
+
+/** "80 kg × 5 · 3 sets", "12 + 5 rounds · 3:45", "400 m · 1:52" … */
+export function fmtScore(s: ScoreLike) {
+  const m = metricsOf(s);
+  const parts: string[] = [];
+  for (const k of keysOf(m)) {
+    const v = m[k]!;
+    if (k === "weight") parts.push(`${num(v)} kg${m.reps != null ? ` × ${num(m.reps)}` : ""}`);
+    else if (k === "reps") { if (m.weight == null) parts.push(`${num(v)} reps`); }
+    else if (k === "rounds") parts.push(`${num(v)}${m.extra ? ` + ${num(m.extra)}` : ""} rounds`);
+    else parts.push(fmtMetric(k, v));
+  }
+  if (m.sets != null && m.sets > 1) parts.push(`${num(m.sets)} sets`);
+  return parts.join(" · ") || "–";
 }
 
 /** Short value for chart axes. */

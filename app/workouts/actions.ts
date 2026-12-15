@@ -374,21 +374,36 @@ async function markDayDone(db: Awaited<ReturnType<typeof createClient>>, day: st
   await db.from("workouts").insert({ day, kind: p?.kind ?? "gym", notes: p?.notes?.split("\n")[0].slice(0, 80) || null, done: true });
 }
 
-export async function saveScore(p: { exercise_id: string; day: string; kind: string; value: number; reps?: number | null; sets?: number | null; note?: string | null }) {
-  if (!UUID.test(p.exercise_id) || !DAY.test(p.day) || !SCORE_KINDS.includes(p.kind)) return null;
-  const value = Number(p.value);
-  if (!Number.isFinite(value) || value < 0 || value > 10_000_000) return null;
+/** Limits for each number one gym log can hold. */
+const METRIC_LIMITS: Record<string, [number, number, number]> = {
+  weight: [0, 2000, 2], reps: [0, 100000, 0], sets: [1, 100, 0], time: [0, 360000, 0],
+  distance: [0, 1000000, 1], calories: [0, 100000, 0], rounds: [0, 10000, 0], extra: [0, 10000, 0],
+};
+const MAIN_ORDER = ["weight", "rounds", "time", "distance", "calories", "reps"];
+
+/** Save one log. It can hold several numbers at once (weight + reps + time …). */
+export async function saveScore(p: { exercise_id: string; day: string; metrics: Record<string, number | null | undefined>; note?: string | null }) {
+  if (!UUID.test(p.exercise_id) || !DAY.test(p.day) || !p.metrics || typeof p.metrics !== "object") return null;
+  const metrics: Record<string, number> = {};
+  for (const [k, [min, max, dp]] of Object.entries(METRIC_LIMITS)) {
+    const v = num(p.metrics[k] ?? null, min, max, dp);
+    if (v != null) metrics[k] = v;
+  }
+  const main = MAIN_ORDER.find((k) => metrics[k] != null);
+  if (!main || !SCORE_KINDS.includes(main)) return null;
   const row = {
-    exercise_id: p.exercise_id, day: p.day, kind: p.kind, value: Math.round(value * 100) / 100,
-    reps: num(p.reps ?? null, 0, 10000), sets: num(p.sets ?? null, 1, 100),
+    exercise_id: p.exercise_id, day: p.day, kind: main, value: metrics[main],
+    reps: main === "weight" ? metrics.reps ?? null : main === "rounds" ? metrics.extra ?? null : null,
+    sets: metrics.sets ?? null,
     note: p.note?.trim().slice(0, 300) || null,
+    metrics,
   };
   const db = await createClient();
   const { data, error } = await db.from("gym_scores").insert(row).select("id,created_at").single();
   if (error || !data) return null;
   await markDayDone(db, p.day);
   refresh();
-  return data as { id: string; created_at: string };
+  return { ...(data as { id: string; created_at: string }), metrics };
 }
 
 export async function removeScore(id: string) {

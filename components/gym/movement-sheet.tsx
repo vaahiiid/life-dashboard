@@ -6,7 +6,7 @@ import { Plus, Trash2, Trophy } from "lucide-react";
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
 import { removeScore } from "@/app/workouts/actions";
 import { MUSCLE, type Exercise } from "@/lib/gym";
-import { fmtScore, rank, SCORE_KIND, type Score, type ScoreKind } from "@/lib/gym-scores";
+import { fmtMetric, fmtScore, keysOf, METRIC_CHIPS, metricsOf, rankMetric, SCORE_KIND, type MetricKey, type Score } from "@/lib/gym-scores";
 import { cn } from "@/lib/utils";
 import { TrendChart } from "./trend";
 
@@ -26,12 +26,15 @@ export function MovementSheet({ ex, scores, onClose, onLog, onRemoved }: {
 }
 
 function Body({ ex, scores, onLog, onRemoved }: { ex: Exercise; scores: Score[]; onLog: (id: string) => void; onRemoved: (id: string) => void }) {
-  const kinds = [...new Set(scores.map((s) => s.kind))] as ScoreKind[];
-  const [kind, setKind] = useState<ScoreKind | null>(scores.length ? scores[scores.length - 1].kind : null);
+  // Every number this movement has been logged with (weight, reps, time …), each with its own trend
+  const kinds = METRIC_CHIPS.filter((k) => scores.some((s) => metricsOf(s)[k] != null));
+  const lastAll = scores[scores.length - 1];
+  const [kind, setKind] = useState<MetricKey | null>(lastAll ? keysOf(metricsOf(lastAll))[0] ?? null : null);
   const k = kind && kinds.includes(kind) ? kind : kinds[0];
-  const list = scores.filter((s) => s.kind === k);
+  const list = k ? scores.filter((s) => metricsOf(s)[k] != null) : [];
+  const val = (s: Score | undefined) => (s && k ? metricsOf(s)[k] : undefined);
   const last = list[list.length - 1];
-  const best = list.reduce<Score | null>((b, s) => (!b || rank(s, ex.name) > rank(b, ex.name) ? s : b), null);
+  const best = k ? list.reduce<Score | null>((b, s) => (!b || rankMetric(metricsOf(s), k, ex.name) > rankMetric(metricsOf(b), k, ex.name) ? s : b), null) : null;
   const first = list[0];
   const [confirm, setConfirm] = useState<string | null>(null);
   const [, start] = useTransition();
@@ -46,7 +49,12 @@ function Body({ ex, scores, onLog, onRemoved }: { ex: Exercise; scores: Score[];
     });
   }
 
-  const change = first && last && first.id !== last.id && k !== "time" ? Number(last.value) - Number(first.value) : null;
+  const change = first && last && first.id !== last.id ? Number(val(last)) - Number(val(first)) : null;
+  const fmtChange = (c: number) => {
+    if (!k) return "–";
+    const sign = c > 0 ? "+" : c < 0 ? "−" : "";
+    return sign + fmtMetric(k, Math.abs(Math.round(c * 10) / 10));
+  };
 
   return (
     <div>
@@ -69,18 +77,18 @@ function Body({ ex, scores, onLog, onRemoved }: { ex: Exercise; scores: Score[];
       {k && (
         <>
           <div className="mt-3 grid grid-cols-3 gap-2">
-            <Stat label="Last" value={last ? fmtScore({ ...last, sets: null }) : "–"} />
-            <Stat label="Best" value={best ? fmtScore({ ...best, sets: null }) : "–"} icon />
-            <Stat label="Change" value={change == null ? "–" : `${change > 0 ? "+" : ""}${Math.round(change * 10) / 10} ${k === "weight" ? "kg" : SCORE_KIND[k].unit}`} />
+            <Stat label={`Last ${SCORE_KIND[k].label.toLowerCase()}`} value={last ? fmtMetric(k, Number(val(last))) : "–"} />
+            <Stat label="Best" value={best ? fmtMetric(k, Number(val(best))) : "–"} icon />
+            <Stat label="Change" value={change == null ? "–" : fmtChange(change)} />
           </div>
           <div className="mt-4"><TrendChart scores={list} kind={k} name={ex.name} /></div>
 
           <p className="mb-1 mt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground">History</p>
           <ul className="divide-y rounded-2xl border">
-            {[...list].reverse().map((s) => (
+            {[...scores].reverse().map((s) => (
               <li key={s.id} className="flex items-center gap-3 px-3 py-2.5">
                 <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-1.5 font-semibold">{fmtScore(s)}{best?.id === s.id && <Trophy className="size-3.5 text-amber-500" />}</p>
+                  <p className="flex items-center gap-1.5 font-semibold leading-snug">{fmtScore(s)}{best?.id === s.id && <Trophy className="size-3.5 text-amber-500" />}</p>
                   <p className="truncate text-xs text-muted-foreground">{fmtDate(s.day)}{s.note ? ` · ${s.note}` : ""}</p>
                 </div>
                 <button type="button" data-variant="ghost" onClick={() => remove(s.id)} aria-label="Delete score" className={cn("flex h-8 flex-none items-center gap-1 rounded-full px-2.5 text-xs font-medium", confirm === s.id ? "bg-red-500 text-white" : "text-muted-foreground hover:bg-muted")}>

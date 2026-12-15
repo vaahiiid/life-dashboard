@@ -1,7 +1,7 @@
 "use client";
 
 import { Area, AreaChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { fmtAxis, fmtScore, rank, type Score, type ScoreKind } from "@/lib/gym-scores";
+import { fmtAxis, fmtScore, metricsOf, rankMetric, type MetricKey, type Score, type ScoreKind } from "@/lib/gym-scores";
 import { cn } from "@/lib/utils";
 
 const GREEN = "#12b76a";
@@ -23,19 +23,21 @@ export function Sparkline({ points, className }: { kind: ScoreKind; points: { da
   );
 }
 
-/** Best score of each day, oldest first. */
-export function dailyBest(scores: Score[], name: string) {
+/** Best log of each day for one number (weight, time …), oldest first. Logs without that number are skipped. */
+export function dailyBest(scores: Score[], key: MetricKey, name: string) {
   const m = new Map<string, Score>();
   for (const s of scores) {
+    const ms = metricsOf(s);
+    if (ms[key] == null) continue;
     const cur = m.get(s.day);
-    if (!cur || rank(s, name) > rank(cur, name)) m.set(s.day, s);
+    if (!cur || rankMetric(ms, key, name) > rankMetric(metricsOf(cur), key, name)) m.set(s.day, s);
   }
   return [...m.values()].sort((a, b) => a.day.localeCompare(b.day));
 }
 
-/** The movement's trend for one score type: one line, hover/tap for the exact score. */
-export function TrendChart({ scores, kind, name }: { scores: Score[]; kind: ScoreKind; name: string }) {
-  const data = dailyBest(scores, name).map((s) => ({ day: s.day, value: Number(s.value), label: fmtScore(s) }));
+/** The movement's trend for one number: one line, hover/tap for the whole log. */
+export function TrendChart({ scores, kind, name }: { scores: Score[]; kind: MetricKey; name: string }) {
+  const data = dailyBest(scores, kind, name).map((s) => ({ day: s.day, value: Number(metricsOf(s)[kind]), label: fmtScore(s) }));
   if (data.length === 0) return null;
   if (data.length === 1) {
     return <p className="rounded-2xl border border-dashed p-4 text-center text-sm text-muted-foreground">One score so far ({data[0].label}). Your trend line starts with the next one.</p>;
@@ -59,7 +61,7 @@ export function TrendChart({ scores, kind, name }: { scores: Score[]; kind: Scor
             axisLine={false}
             domain={["auto", "auto"]}
             allowDecimals={kind === "distance" || kind === "weight"}
-            tickFormatter={(v) => fmtAxis(kind, Number(v))}
+            tickFormatter={(v) => fmtAxis(kind as ScoreKind, Number(v))}
           />
           <Tooltip
             cursor={{ stroke: GREEN, strokeOpacity: 0.4 }}

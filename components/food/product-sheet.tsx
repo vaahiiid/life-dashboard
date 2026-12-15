@@ -98,10 +98,12 @@ export function ProductSheet({ product, meal, onClose, onAdded }: { product: Pro
   }
   const lights = (["fat_g", "sat_fat_g", "sugar_g", "salt_g"] as const).filter((k) => p.per100[k] != null);
   const missing = NUTRIENTS.filter((n) => p.per100[n.key] == null).map((n) => n.short.toLowerCase());
-  const noData = p.per100.kcal == null;
+  // No calories on the label (creatine, water, some supplements): count them as 0 and keep the other numbers
+  const noKcal = p.per100.kcal == null;
+  const noNumbers = Object.values(p.per100).every((x) => x == null);
 
   function add() {
-    if (!grams || noData) return;
+    if (!grams) return;
     const fd = new FormData();
     fd.set("name", [p.name, p.brand].filter(Boolean).join(" · ").slice(0, 80));
     fd.set("emoji", p.emoji ?? (p.drink ? "🥤" : p.source === "usda" ? "🍽️" : "🛒"));
@@ -140,9 +142,11 @@ export function ProductSheet({ product, meal, onClose, onAdded }: { product: Pro
           </div>
         </div>
 
-        {noData && (
+        {noKcal && (
           <p className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" style={{ whiteSpace: "normal" }}>
-            This product has no calories on file yet. Close this and use &quot;Type it in&quot; with the numbers from the pack.
+            {noNumbers
+              ? "This product has no numbers on file. You can still add it (as 0 kcal), or use \"Type it in\" with the numbers from the pack."
+              : "No calories on the label, so it counts as 0 kcal. Protein and the other numbers are still added."}
           </p>
         )}
 
@@ -252,7 +256,7 @@ export function ProductSheet({ product, meal, onClose, onAdded }: { product: Pro
             type="button"
             data-variant="hero"
             onClick={add}
-            disabled={pending || done || noData || !grams}
+            disabled={pending || done || !grams}
             whileTap={{ scale: 0.97 }}
             className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl text-lg font-semibold text-white shadow-lg disabled:opacity-50"
             style={{ background: done ? "#12b76a" : "linear-gradient(135deg,#12b76a,#465fff)" }}

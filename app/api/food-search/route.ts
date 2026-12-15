@@ -80,7 +80,7 @@ export async function GET(request: NextRequest) {
     const url = `https://uk.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=15&fields=${FIELDS}`;
     const r = await fetch(url, { headers: { "User-Agent": UA }, next: { revalidate: 3600 } });
     const j = await r.json();
-    const results = ((j?.products ?? []) as P[]).map(shape).filter((x) => x.per100.kcal != null);
+    const results = ((j?.products ?? []) as P[]).map(shape).filter((x) => Object.values(x.per100).some((v) => v != null));
     return NextResponse.json({ results });
   } catch {
     return NextResponse.json({ results: [], error: "The food database is busy. Try again in a minute, or add it yourself." }, { status: 502 });

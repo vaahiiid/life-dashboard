@@ -172,7 +172,7 @@ export function AddFood({ open, onClose, meal, recents, startScan = false }: { o
             <Section icon={<Sprout className="size-3.5" />} title="Everyday foods" busy={busyFoods && !foods}>
               {(foods ?? []).slice(0, 12).map((p) => (
                 <li key={p.ref}>
-                  <ResultRow onClick={() => setPick(p)} emoji={p.emoji ?? "🍽️"} title={p.name} sub={`${p.portions[0] ? `${p.portions[0].label} · ${Math.round(((p.per100.kcal ?? 0) * p.portions[0].g) / 100)} kcal` : `${p.per100.kcal} kcal per 100g`}${p.per100.protein_g ? ` · ${Math.round(((p.per100.protein_g ?? 0) * (p.portions[0]?.g ?? 100)) / 100 * 10) / 10}g protein` : ""}`} />
+                  <ResultRow onClick={() => setPick(p)} emoji={p.emoji ?? "🍽️"} title={p.name} sub={`${p.portions[0] ? `${p.portions[0].label} · ${Math.round(((p.per100.kcal ?? 0) * p.portions[0].g) / 100)} kcal` : `${p.per100.kcal ?? 0} kcal per 100g`}${p.per100.protein_g ? ` · ${Math.round(((p.per100.protein_g ?? 0) * (p.portions[0]?.g ?? 100)) / 100 * 10) / 10}g protein` : ""}`} />
                 </li>
               ))}
               {foods && foods.length === 0 && <li className="px-1 py-2 text-sm text-muted-foreground">No everyday food matches. Try a simpler word.</li>}
@@ -184,7 +184,7 @@ export function AddFood({ open, onClose, meal, recents, startScan = false }: { o
             <Section icon={<ShoppingBasket className="size-3.5" />} title="Shop products" busy={busyPacks && !packs}>
               {(packs ?? []).slice(0, 10).map((p, i) => (
                 <li key={p.code + i}>
-                  <ResultRow onClick={() => setPick(p)} image={p.image} emoji={p.drink ? "🥤" : "🛒"} title={p.name} sub={[p.brand, `${p.per100.kcal} kcal per 100${p.drink ? "ml" : "g"}`].filter(Boolean).join(" · ")} right={p.nutriscore ? <span className="scale-75"><NutriScore grade={p.nutriscore} /></span> : null} />
+                  <ResultRow onClick={() => setPick(p)} image={p.image} emoji={p.drink ? "🥤" : "🛒"} title={p.name} sub={[p.brand, `${p.per100.kcal ?? 0} kcal per 100${p.drink ? "ml" : "g"}`].filter(Boolean).join(" · ")} right={p.nutriscore ? <span className="scale-75"><NutriScore grade={p.nutriscore} /></span> : null} />
                 </li>
               ))}
               {packs && packs.length === 0 && <li className="px-1 py-2 text-sm text-muted-foreground">No shop products found.</li>}
@@ -254,7 +254,7 @@ function ManualSheet({ open, barcode, meal, name, onClose }: { open: boolean; ba
             <label className="text-xs">Name<input name="name" defaultValue={name.trim()} placeholder="e.g. Chicken wrap" required className="w-full" /></label>
           </div>
           <div className="grid grid-cols-2 gap-2">
-            <label className="text-xs">Calories (kcal)<input name="kcal" inputMode="numeric" required className="w-full" /></label>
+            <label className="text-xs">Calories (kcal)<input name="kcal" inputMode="numeric" placeholder="0" className="w-full" /></label>
             <label className="text-xs">Protein (g)<input name="protein_g" inputMode="decimal" className="w-full" /></label>
           </div>
           <details className="rounded-xl border p-3 text-sm">
