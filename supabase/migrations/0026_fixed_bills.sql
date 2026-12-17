@@ -16,7 +16,6 @@ create table if not exists fixed_bills (
   created_at timestamptz not null default now()
 );
 alter table fixed_bills enable row level security;
-drop policy if exists "owner only" on fixed_bills;
 create policy "owner only" on fixed_bills for all using (user_id = auth.uid()) with check (user_id = auth.uid());
 create index if not exists fixed_bills_user on fixed_bills (user_id);
 
