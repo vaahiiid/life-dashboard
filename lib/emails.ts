@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { syncCalendars } from "@/lib/calendar";
 import { addDays, formatDay, formatTime, londonLocalToIso, londonToday, TZ } from "@/lib/dates";
-import { esc, layout, section, sendEmail } from "@/lib/email";
+import { APP_URL, esc, layout, section, sendEmail } from "@/lib/email";
 import { isoWeekday } from "@/lib/habits";
 import { KIND_EMOJI, loadUpcoming, whenText, yearsText, type Upcoming } from "@/lib/events";
 
@@ -14,7 +14,11 @@ function eventLine(u: Upcoming) {
 const MIN = 60_000;
 const MEETING_LEAD_MIN = 15; // email about 15 minutes before a meeting
 const JOB_LEAD_MIN = 60; // and 60 minutes before an interview or other job step
-export const DIGEST_WINDOW_HOURS = 3; // morning email is only sent within 3 hours of the chosen time
+export const DIGEST_WINDOW_HOURS = 3;
+const BILL_MORNING_HOUR = 9; // bill reminders 2 days and 1 day before, from 9am
+const BILL_NIGHT_HOUR = 21; // the night before, from 9pm
+const BILL_ASK_HOUR = 18; // on the day: "was it paid?" from 6pm
+ // morning email is only sent within 3 hours of the chosen time
 
 export type Profile = { id: string; email: string | null; display_name: string | null; digest_hour: number; digest_enabled: boolean; reminders_enabled: boolean; recap_enabled: boolean; recap_hour: number };
 
@@ -74,7 +78,7 @@ export async function buildMorning(db: SupabaseClient, p: Profile, now: Date) {
     db.from("tasks").select("title,due_date,priority").eq("user_id", p.id).neq("status", "done").lte("due_date", today).order("due_date").order("priority"),
     db.from("workouts").select("kind,notes,duration_min").eq("user_id", p.id).eq("day", today),
     db.from("job_applications").select("company,role,next_step,next_step_at").eq("user_id", p.id).gte("next_step_at", dayStart).lt("next_step_at", londonLocalToIso(`${addDays(soon, 1)}T00:00`)!).order("next_step_at"),
-    db.from("money_items").select("name,amount_gbp,due_date").eq("user_id", p.id).eq("kind", "bill").eq("paid", false).gte("due_date", today).lte("due_date", soon).order("due_date"),
+    db.from("money_items").select("name,amount_gbp,due_date").eq("user_id", p.id).eq("kind", "bill").eq("paid", false).eq("skipped", false).gte("due_date", today).lte("due_date", soon).order("due_date"),
     db.from("learning_items").select("title,progress_pct").eq("user_id", p.id).eq("done", false).eq("next_session", today),
     db.from("habits").select("title,weekdays,minutes").eq("user_id", p.id).eq("archived", false).order("created_at"),
   ]);
@@ -261,6 +265,37 @@ export async function reminders(db: SupabaseClient, p: Profile, now: Date) {
     }
   }
 
+  // Bills: 2 days before (from 9am), 1 day before (from 9am), the night before (from 9pm),
+  // and on the day itself (from 6pm) a "was it paid?" nudge. Every line has a "Yes, paid" link.
+  const today = londonToday(now);
+  const hour = londonHour(now);
+  const { data: bills } = await db
+    .from("money_items")
+    .select("id,name,amount_gbp,due_date")
+    .eq("user_id", p.id)
+    .eq("kind", "bill")
+    .eq("paid", false)
+    .eq("skipped", false)
+    .gte("due_date", today)
+    .lte("due_date", addDays(today, 2))
+    .order("due_date");
+  for (const b of bills ?? []) {
+    const days = b.due_date === today ? 0 : b.due_date === addDays(today, 1) ? 1 : 2;
+    const step =
+      days === 2 && hour >= BILL_MORNING_HOUR ? "2d"
+      : days === 1 && hour >= BILL_NIGHT_HOUR ? "night"
+      : days === 1 && hour >= BILL_MORNING_HOUR ? "1d"
+      : days === 0 && hour >= BILL_ASK_HOUR ? "ask"
+      : null;
+    if (!step) continue;
+    const kind = `bill-${step}-${b.due_date}`; // a new date gets its own reminders
+    if (!(await claim(db, p.id, "bill", b.id, kind))) continue;
+    claimed.push(["bill", b.id, kind]);
+    const when = days === 2 ? `due in 2 days (${formatDay(b.due_date!)})` : days === 1 ? `due tomorrow (${formatDay(b.due_date!)})` : "was due today";
+    const ask = days === 0 ? "Was it paid? " : "Paid already? ";
+    lines.push(`💷 <strong>${esc(b.name)}</strong> £${Number(b.amount_gbp).toFixed(2)} ${when} · ${ask}<a href="${APP_URL}/money?pay=${b.id}">Yes, paid</a>`);
+  }
+
   // Birthdays and events: if the morning email is off, send them as reminders from the morning hour instead.
   if (!p.digest_enabled && londonHour(now) >= p.digest_hour) {
     const { upcoming } = await loadUpcoming(db, londonToday(now), p.id);
@@ -274,7 +309,7 @@ export async function reminders(db: SupabaseClient, p: Profile, now: Date) {
   }
 
   if (!lines.length) return;
-  const subject = lines.length === 1 ? `Reminder: ${lines[0].replace(/<[^>]+>/g, "").replace(/&amp;/g, "&")}` : `${lines.length} reminders`;
+  const subject = lines.length === 1 ? `Reminder: ${lines[0].replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/ · (Paid already|Was it paid)\?.*$/, "")}` : `${lines.length} reminders`;
   const ok = await sendEmail(p.email!, subject.slice(0, 120), layout("Coming up", section("Soon", lines)));
   if (!ok) for (const [a, b, c] of claimed) await release(db, a, b, c);
 }

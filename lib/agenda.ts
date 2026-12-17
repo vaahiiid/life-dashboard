@@ -1,7 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { addDays, londonLocalToIso, londonToday } from "./dates";
+import { addDays, addMonths, londonLocalToIso, londonToday } from "./dates";
 import { all } from "./stats";
 import { nextOccurrence, type EventRow } from "./events";
+import { FIXED_COLS, monthOf, virtualBills, type FixedBill } from "./bills";
 
 /** Everything with a date, in one shape, for the calendar page. */
 export type CalKind = "meeting" | "allday" | "birthday" | "task" | "bill" | "gym" | "job" | "learning";
@@ -29,17 +30,18 @@ const GYM: Record<string, string> = { gym: "Gym", crossfit: "CrossFit", other: "
 export async function loadAgenda(db: SupabaseClient, from: string, to: string): Promise<CalItem[]> {
   const fromIso = londonLocalToIso(`${from}T00:00`)!;
   const toIso = londonLocalToIso(`${addDays(to, 1)}T00:00`)!;
-  const [meetings, events, tasks, bills, gym, jobs, learning] = await Promise.all([
+  const [meetings, events, tasks, bills, gym, jobs, learning, fixed] = await Promise.all([
     all<{ id: string; title: string; starts_at: string; ends_at: string | null; join_link: string | null; location: string | null; all_day: boolean }>((a, b) =>
       // all-day items are stored at midday UTC; look back a month so long trips that started earlier still show
       db.from("meetings").select("id,title,starts_at,ends_at,join_link,location,all_day").gte("starts_at", new Date(Date.parse(fromIso) - 31 * 86_400_000).toISOString()).lt("starts_at", toIso).order("starts_at").range(a, b),
     ),
     db.from("events").select("id,title,kind,month,day,year,repeats,remind_days,notes,emoji"),
     db.from("tasks").select("id,title,due_date,status,priority").gte("due_date", from).lte("due_date", to).limit(2000),
-    db.from("money_items").select("id,name,amount_gbp,due_date,paid,kind").eq("kind", "bill").gte("due_date", from).lte("due_date", to).limit(2000),
+    db.from("money_items").select("id,name,amount_gbp,due_date,paid,kind,fixed_bill_id,bill_month").eq("kind", "bill").eq("skipped", false).gte("due_date", from).lte("due_date", to).limit(2000),
     db.from("workouts").select("id,day,kind,notes,done,duration_min,started_at").gte("day", from).lte("day", to).limit(2000),
     db.from("job_applications").select("id,company,role,next_step,next_step_at").gte("next_step_at", fromIso).lt("next_step_at", toIso).limit(500),
     db.from("learning_items").select("id,title,next_session").gte("next_session", from).lte("next_session", to).limit(500),
+    db.from("fixed_bills").select(FIXED_COLS),
   ]);
 
   const items: CalItem[] = [];
@@ -67,7 +69,18 @@ export async function loadAgenda(db: SupabaseClient, from: string, to: string): 
     }
   }
   for (const t of tasks.data ?? []) items.push({ id: t.id, kind: "task", title: t.title, day: t.due_date, start: null, end: null, href: `/tasks?open=${t.id}`, done: t.status === "done", meta: t.priority === 1 ? "High priority" : null });
-  for (const b of bills.data ?? []) items.push({ id: b.id, kind: "bill", title: b.name, day: b.due_date, start: null, end: null, href: `/money/${b.id}`, done: b.paid, meta: `£${Number(b.amount_gbp).toFixed(2)}` });
+  const fixedList = (fixed.data ?? []) as FixedBill[];
+  const emoji = new Map(fixedList.map((f) => [f.id, f.emoji]));
+  for (const b of bills.data ?? []) items.push({ id: b.id, kind: "bill", title: b.name, day: b.due_date, start: null, end: null, href: `/money?pay=${b.id}`, done: b.paid, meta: `£${Number(b.amount_gbp).toFixed(2)}`, emoji: (b.fixed_bill_id && emoji.get(b.fixed_bill_id)) || undefined });
+  // Fixed monthly bills in months that have not started yet (nothing stored for them so far).
+  const storedByMonth = new Map<string, { fixed_bill_id: string | null }[]>();
+  for (const b of bills.data ?? []) if (b.bill_month) storedByMonth.set(b.bill_month, [...(storedByMonth.get(b.bill_month) ?? []), b]);
+  for (let mo = monthOf(from); mo <= to; mo = addMonths(mo, 1)) {
+    for (const v of virtualBills(fixedList, mo, storedByMonth.get(mo) ?? [])) {
+      if (v.due_date! < from || v.due_date! > to || v.due_date! < londonToday()) continue;
+      items.push({ id: v.key, kind: "bill", title: v.name, day: v.due_date!, start: null, end: null, href: `/money?month=${mo.slice(0, 7)}`, done: false, meta: `£${v.amount_gbp.toFixed(2)} · every month`, emoji: v.emoji || undefined });
+    }
+  }
   for (const w of gym.data ?? []) items.push({ id: w.id, kind: "gym", title: w.notes || GYM[w.kind] || "Workout", day: w.day, start: null, end: null, href: `/workouts?d=${w.day}`, done: w.done, meta: [GYM[w.kind], w.duration_min ? `${w.duration_min} min` : null].filter(Boolean).join(" · ") });
   for (const j of jobs.data ?? []) items.push({ id: j.id, kind: "job", title: `${j.company}${j.next_step ? `: ${j.next_step}` : ""}`, day: londonToday(new Date(j.next_step_at)), start: j.next_step_at, end: null, href: `/jobs/${j.id}`, meta: j.role });
   for (const l of learning.data ?? []) items.push({ id: l.id, kind: "learning", title: l.title, day: l.next_session, start: null, end: null, href: `/learning/${l.id}`, meta: "Study session" });
