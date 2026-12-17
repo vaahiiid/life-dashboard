@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { syncCalendars } from "@/lib/calendar";
+import { ensureBills, monthOf, storedUpTo } from "@/lib/bills";
+import { londonToday } from "@/lib/dates";
 import { DIGEST_WINDOW_HOURS, eveningRecap, londonHour, morningDigest, reminders, type Profile } from "@/lib/emails";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +26,9 @@ export async function POST(request: NextRequest) {
 
   const now = new Date();
   const hour = londonHour(now);
+  // Each month's fixed bills appear on the 1st (and up to 3 days early, for the 2-day reminder).
+  await ensureBills(db, [...new Set([monthOf(londonToday(now)), storedUpTo(londonToday(now))])]).catch((e) => console.error("bills", e));
+
   const { data: profiles } = await db
     .from("profiles")
     .select("id,email,display_name,digest_hour,digest_enabled,reminders_enabled,recap_enabled,recap_hour");

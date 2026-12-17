@@ -29,7 +29,7 @@ export default async function EditMoneyPage({ params }: { params: Promise<{ id: 
               Type
               <select name="kind" defaultValue={i.kind}>
                 <option value="bill">Bill / payment</option>
-                <option value="income">Income</option>
+                {i.kind === "income" && <option value="income">Income</option>}
                 <option value="expense_total">Spending</option>
               </select>
             </label>
