@@ -1,3 +1,4 @@
+import { tripTotal } from "@/lib/shopping";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { addDays, addMonths, londonToday } from "./dates";
 import { isoWeekday, WEEKDAY_SHORT } from "./habits";
@@ -281,7 +282,7 @@ export async function loadInsights(db: SupabaseClient, r: Range): Promise<Insigh
       bills: moneyIn.filter((m) => m.kind !== "income").reduce((s, m) => s + Number(m.amount_gbp), 0),
       bankIn: bankIn.filter((t) => t.amount > 0).reduce((s, t) => s + Number(t.amount), 0),
       bankOut: bankIn.filter((t) => t.amount < 0).reduce((s, t) => s - Number(t.amount), 0),
-      shopping: trips.filter((t) => inRange(t.day, a, b)).reduce((s, t) => s + (t.shopping_items?.length ? t.shopping_items.reduce((x, i) => x + Number(i.price), 0) : Number(t.receipt_total ?? 0)), 0),
+      shopping: trips.filter((t) => inRange(t.day, a, b)).reduce((s, t) => s + tripTotal({ receipt_total: t.receipt_total, shopping_items: t.shopping_items ?? [] }), 0),
       applications: jobsIn.length,
       interviews: jobsIn.filter((j) => ["interview", "offer"].includes(j.stage)).length,
       bestGymStreakWeeks: best,
@@ -305,7 +306,7 @@ export async function loadInsights(db: SupabaseClient, r: Range): Promise<Insigh
     const due = ds.reduce((s, x) => s + x.habitDue, 0);
     const spend =
       bank.filter((t) => inRange(t.day, a, b) && t.amount < 0 && t.category !== "Transfers").reduce((s, t) => s - Number(t.amount), 0) ||
-      trips.filter((t) => inRange(t.day, a, b)).reduce((s, t) => s + (t.shopping_items?.length ? t.shopping_items.reduce((x, i) => x + Number(i.price), 0) : Number(t.receipt_total ?? 0)), 0);
+      trips.filter((t) => inRange(t.day, a, b)).reduce((s, t) => s + tripTotal({ receipt_total: t.receipt_total, shopping_items: t.shopping_items ?? [] }), 0);
     buckets.push({
       label: unit === "day" ? (r.days <= 7 ? WEEKDAY_SHORT[isoWeekday(a) - 1] : fmt(a, { day: "numeric" })) : unit === "week" ? fmt(a, { day: "numeric", month: "short" }) : fmt(a, { month: "short" }),
       title: unit === "day" ? fmt(a, { weekday: "short", day: "numeric", month: "short" }) : `${fmt(a, { day: "numeric", month: "short" })} to ${fmt(b, { day: "numeric", month: "short", year: "numeric" })}`,

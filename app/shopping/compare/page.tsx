@@ -17,7 +17,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
 
   const groups = new Map<string, { name: string; buys: Buy[] }>();
   for (const r of (data ?? []) as unknown as Row[]) {
-    if (!r.shopping_trips || !(Number(r.qty) > 0)) continue;
+    if (!r.shopping_trips || !(Number(r.qty) > 0) || !(Number(r.price) > 0)) continue;
     const key = itemKey(r.name);
     const g = groups.get(key) ?? { name: r.name, buys: [] };
     g.buys.push({ shop: r.shopping_trips.shop, day: r.shopping_trips.day, unit: Number(r.price) / Number(r.qty) });

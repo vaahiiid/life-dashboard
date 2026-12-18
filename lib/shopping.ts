@@ -17,10 +17,10 @@ export function shortDay(day: string) {
   return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
 }
 
-/** What a trip cost: the items if listed, otherwise the receipt total. */
+/** What a trip cost: the total printed on the receipt (what was really paid), otherwise the items added up. */
 export function tripTotal(t: { receipt_total: number | null; shopping_items: { price: number }[] }) {
-  const items = t.shopping_items.reduce((a, i) => a + Number(i.price), 0);
-  return t.shopping_items.length ? items : Number(t.receipt_total ?? 0);
+  if (t.receipt_total != null && Number(t.receipt_total) > 0) return Number(t.receipt_total);
+  return t.shopping_items.reduce((a, i) => a + Number(i.price), 0);
 }
 
 export const CATEGORY_EMOJI: Record<string, string> = {

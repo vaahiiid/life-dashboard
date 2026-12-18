@@ -340,7 +340,7 @@ export function GroceryBoard(p: Props) {
         )}
       </div>
 
-      <ScanSheet open={scanOpen} onOpenChange={setScanOpen} onDone={(id, n, ticked) => router.push(`/shopping/${id}?scanned=${n}&ticked=${ticked}`)} onType={() => { setScanOpen(false); setTypeOpen(true); }} />
+      <ScanSheet open={scanOpen} onOpenChange={setScanOpen} onDone={(id, n, ticked, saved) => router.push(`/shopping/${id}?scanned=${n}&ticked=${ticked}&saved=${saved}`)} onType={() => { setScanOpen(false); setTypeOpen(true); }} />
       <TypeShopSheet open={typeOpen} onOpenChange={setTypeOpen} today={p.today} shops={p.shops} />
       <BudgetSheet open={budgetOpen} onOpenChange={setBudgetOpen} budget={p.budget} usual={p.usual} />
       <EditListSheet
@@ -373,9 +373,9 @@ async function shrink(file: File): Promise<Blob> {
   }
 }
 
-const STEPS = ["Sending your photo…", "Finding the shop and date…", "Reading every item…", "Adding up the prices…"];
+const STEPS = ["Sending your photo…", "Finding the shop and date…", "Reading every item…", "Finding every discount…", "Checking it adds up to the total…"];
 
-function ScanSheet({ open, onOpenChange, onDone, onType }: { open: boolean; onOpenChange: (v: boolean) => void; onDone: (id: string, n: number, ticked: number) => void; onType: () => void }) {
+function ScanSheet({ open, onOpenChange, onDone, onType }: { open: boolean; onOpenChange: (v: boolean) => void; onDone: (id: string, n: number, ticked: number, saved: number) => void; onType: () => void }) {
   const camera = useRef<HTMLInputElement>(null);
   const gallery = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -385,7 +385,7 @@ function ScanSheet({ open, onOpenChange, onDone, onType }: { open: boolean; onOp
   useEffect(() => {
     if (!busy) return;
     setStep(0);
-    const t = setInterval(() => setStep((s) => Math.min(STEPS.length - 1, s + 1)), 3500);
+    const t = setInterval(() => setStep((s) => Math.min(STEPS.length - 1, s + 1)), 6000);
     return () => clearInterval(t);
   }, [busy]);
 
@@ -404,7 +404,7 @@ function ScanSheet({ open, onOpenChange, onDone, onType }: { open: boolean; onOp
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.id) { setError({ text: json.error ?? "Could not read that receipt. Try a clearer photo, or type it in.", code: json.code }); setBusy(false); return; }
       navigator.vibrate?.([20, 40, 20]);
-      onDone(json.id, json.items ?? 0, json.ticked ?? 0);
+      onDone(json.id, json.items ?? 0, json.ticked ?? 0, json.saved ?? 0);
     } catch (err) {
       setError({ text: (err as Error).message || "Could not send the photo. Check your connection and try again." });
       setBusy(false);
@@ -433,7 +433,7 @@ function ScanSheet({ open, onOpenChange, onDone, onType }: { open: boolean; onOp
             <AnimatePresence mode="wait">
               <motion.p key={step} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} className="m-0 text-base font-medium">{STEPS[step]}</motion.p>
             </AnimatePresence>
-            <p className="m-0 text-sm text-muted-foreground">This takes about 10–20 seconds.</p>
+            <p className="m-0 text-sm text-muted-foreground">This takes about 20–40 seconds.</p>
           </div>
         ) : (
           <div className="mt-5 grid gap-3">
