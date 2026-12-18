@@ -135,19 +135,38 @@ export async function setGroceryBudget(amount: number | null) {
   revalidatePath("/shopping");
 }
 
-/** Item edits from the trip screen's sheet, without a form post. */
-export async function saveTripItem(tripId: string, item: { id?: string; name: string; category: string; qty: number; price: number }) {
+export type SavedTripItem = { id: string; name: string; category: string; qty: number; price: number; discount: number; discount_label: string | null; kind: string };
+
+/** Item edits from the trip screen's sheet, without a form post. price = paid for the line (after its saving); a "discount" row has a negative price. */
+export async function saveTripItem(
+  tripId: string,
+  item: { id?: string; name: string; category: string; qty: number; price: number; discount?: number; discount_label?: string | null; kind?: "item" | "discount" },
+) {
   const name = item.name.trim().slice(0, 120);
-  if (!tripId || !name) return { error: "Give the item a name." };
-  const row = { name, category: item.category.slice(0, 40) || CATEGORIES[0], qty: item.qty > 0 ? Math.round(item.qty * 1000) / 1000 : 1, price: Math.max(0, Math.round(item.price * 100) / 100) };
+  if (!tripId || !name) return { error: "Give it a name." };
+  const kind = item.kind === "discount" ? "discount" : "item";
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const row =
+    kind === "discount"
+      ? { name, category: "Other", qty: 1, price: -r2(Math.abs(item.price)), discount: 0, discount_label: null, kind }
+      : {
+          name,
+          category: item.category.slice(0, 40) || CATEGORIES[0],
+          qty: item.qty > 0 ? Math.round(item.qty * 1000) / 1000 : 1,
+          price: Math.max(0, r2(item.price)),
+          discount: Math.max(0, r2(item.discount ?? 0)),
+          discount_label: (item.discount ?? 0) > 0 ? item.discount_label?.trim().slice(0, 60) || "Saving" : null,
+          kind,
+        };
+  const cols = "id,name,category,qty,price,discount,discount_label,kind";
   const supabase = await createClient();
   const q = item.id
-    ? supabase.from("shopping_items").update(row).eq("id", item.id).select("id,name,category,qty,price").single()
-    : supabase.from("shopping_items").insert({ ...row, trip_id: tripId }).select("id,name,category,qty,price").single();
+    ? supabase.from("shopping_items").update(row).eq("id", item.id).select(cols).single()
+    : supabase.from("shopping_items").insert({ ...row, trip_id: tripId }).select(cols).single();
   const { data, error } = await q;
   if (error || !data) return { error: "Could not save. Please try again." };
   refresh(tripId);
-  return { item: data as { id: string; name: string; category: string; qty: number; price: number } };
+  return { item: data as SavedTripItem };
 }
 
 export async function removeTripItem(tripId: string, id: string) {
